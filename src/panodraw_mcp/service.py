@@ -1,0 +1,425 @@
+"""One service surface for the CLI and MCP."""
+
+from __future__ import annotations
+
+from datetime import date
+from itertools import islice
+from typing import Annotated, Any, Literal
+
+from pydantic import Field, TypeAdapter
+
+from .engineering import (
+    FieldLink,
+    MotorCurrent,
+    MotorFeeder,
+    check,
+    field_link,
+    graph,
+    motor_current,
+    motor_feeder,
+    reachable,
+)
+from .model import (
+    RECORD_TYPES,
+    Digest,
+    Key,
+    Profile,
+    Project,
+    Record,
+    Text,
+    index,
+    required,
+)
+from .output import build, list_rows, verify
+from .scene import make_scene
+from .store import Workspace, json_bytes
+
+Table = Literal[
+    "sources",
+    "requirements",
+    "devices",
+    "ports",
+    "device_paths",
+    "potentials",
+    "nets",
+    "functions",
+    "strips",
+    "terminals",
+    "cables",
+    "cores",
+    "wires",
+    "channels",
+]
+Scope = Literal[
+    "all", "connectivity", "electrical", "drawing", "safety", "layout", "release"
+]
+
+CATALOG = (
+    {
+        "id": "motor-feeder",
+        "family": "motor_power",
+        "title": "Three-phase functional motor feeder",
+        "source": "Panodraw generic functional template v1",
+        "model_schema": MotorFeeder.model_json_schema(),
+    },
+    {
+        "id": "field-link",
+        "family": "plc_io",
+        "title": "Explicit PLC channel and field port through a feedthrough",
+        "source": "Panodraw generic functional template v1",
+        "model_schema": FieldLink.model_json_schema(),
+    },
+    {
+        "id": "explicit-circuit",
+        "family": "user_defined",
+        "title": "Source-bound explicit graph",
+        "tables": list(RECORD_TYPES),
+    },
+)
+
+
+class Upsert(Record):
+    op: Literal["upsert"]
+    table: Table
+    record: dict
+
+
+class Remove(Record):
+    op: Literal["remove"]
+    table: Table
+    id: Key
+
+
+class AddMotor(Record):
+    op: Literal["motor_feeder"]
+    request: MotorFeeder
+
+
+class AddFieldLink(Record):
+    op: Literal["field_link"]
+    request: FieldLink
+
+
+class SetProfile(Record):
+    op: Literal["profile"]
+    profile: Profile
+
+
+Command = Annotated[
+    Upsert | Remove | AddMotor | AddFieldLink | SetProfile, Field(discriminator="op")
+]
+
+
+def info(p: Project, sha: str) -> dict[str, Any]:
+    return dict(
+        id=p.id,
+        title=p.title,
+        document=p.document,
+        revision=p.revision,
+        issue_date=p.issue_date.isoformat(),
+        model_sha256=sha,
+        counts={name: len(getattr(p, name)) for name in RECORD_TYPES},
+        open_requirements=[r.id for r in p.requirements if r.input_needed],
+        construction_release=False,
+    )
+
+
+class Panodraw:
+    def __init__(self, workspace: Workspace):
+        self.workspace = workspace
+
+    def project(
+        self,
+        operation: Literal["create", "status", "list", "schema"],
+        project_id: Key | None = None,
+        title: Text | None = None,
+        document: Text | None = None,
+        issue_date: str | None = None,
+        profile: Profile | None = None,
+    ) -> dict[str, Any]:
+        if operation == "list":
+            return {"projects": self.workspace.list()}
+        if operation == "schema":
+            return {
+                "project": Project.model_json_schema(),
+                "commands": TypeAdapter(list[Command]).json_schema(),
+            }
+        if project_id is None:
+            raise ValueError("PROJECT_ID_REQUIRED")
+        if operation == "create":
+            if title is None or document is None:
+                raise ValueError("TITLE_AND_DOCUMENT_REQUIRED")
+            date_value = date.fromisoformat(issue_date) if issue_date else date.today()
+            p = Project(
+                id=project_id,
+                title=title,
+                document=document,
+                issue_date=date_value,
+                profile=profile or Profile(),
+            )
+            return info(*self.workspace.create(p))
+        return info(*self.workspace.read(project_id))
+
+    def requirements(self, project_id: Key) -> dict[str, Any]:
+        p, sha = self.workspace.read(project_id)
+        return {
+            "model_sha256": sha,
+            "requirements": [x.model_dump() for x in p.requirements],
+            "electrical_evidence": check(p, "electrical")["rules"],
+        }
+
+    def catalog(self, query: str = "") -> dict[str, Any]:
+        q = query.casefold()
+        return {
+            "entries": [
+                i
+                for i in CATALOG
+                if q in f"{i['id']} {i['title']} {i['family']}".casefold()
+            ]
+        }
+
+    def design(
+        self, project_id: Key, expected_sha256: Digest, commands: list[Command]
+    ) -> dict[str, Any]:
+        if not commands:
+            raise ValueError("EMPTY_COMMANDS")
+        with self.workspace.lock():
+            p, sha = self.workspace.read(project_id)
+            if sha != expected_sha256:
+                raise ValueError("STALE_MODEL")
+            data = p.model_dump(mode="json")
+            tables = {k: {x["id"]: x for x in data[k]} for k in RECORD_TYPES}
+
+            def materialize():
+                return {
+                    **data,
+                    **{
+                        k: [rows[id_] for id_ in sorted(rows)]
+                        for k, rows in tables.items()
+                    },
+                }
+
+            for cmd in commands:
+                if isinstance(cmd, Upsert):
+                    obj = RECORD_TYPES[cmd.table].model_validate_json(
+                        json_bytes(cmd.record)
+                    )
+                    tables[cmd.table][obj.id] = obj.model_dump(mode="json")
+                elif isinstance(cmd, Remove):
+                    required(tables[cmd.table], cmd.id, cmd.table)
+                    del tables[cmd.table][cmd.id]
+                elif isinstance(cmd, SetProfile):
+                    data["profile"] = cmd.profile.model_dump(mode="json")
+                elif isinstance(cmd, (AddMotor, AddFieldLink)):
+                    temp = Project.model_validate_json(json_bytes(materialize()))
+                    generated = (
+                        motor_feeder(temp, cmd.request)
+                        if isinstance(cmd, AddMotor)
+                        else field_link(temp, cmd.request)
+                    )
+                    for table, rows in generated.items():
+                        for row in rows:
+                            if row["id"] in tables[table]:
+                                raise ValueError(f"TEMPLATE_ID_COLLISION {row['id']}")
+                            tables[table][row["id"]] = row
+            return info(*self.workspace.commit(p, sha, materialize()))
+
+    def connectivity(
+        self, project_id: Key, start: Key | None = None, end: Key | None = None
+    ) -> dict[str, Any]:
+        p, sha = self.workspace.read(project_id)
+        if start is None:
+            if end is not None:
+                raise ValueError("TRACE_START_REQUIRED")
+            return dict(
+                model_sha256=sha,
+                nets=sorted(x.id for x in p.nets),
+                wires=[w.model_dump() for w in p.wires],
+                terminal_links=[t.model_dump() for t in p.terminals],
+            )
+        ports = index(p, "ports")
+        required(ports, start, "trace.start")
+        paths = reachable(graph(p), start)
+        if end is None:
+            return dict(model_sha256=sha, ports=sorted(paths))
+        required(ports, end, "trace.end")
+        if end not in paths:
+            return dict(model_sha256=sha, connected=False, path=[])
+        steps = []
+        while end != start:
+            previous, link = paths[end]
+            steps.append(dict(link=link, from_port=previous, to_port=end))
+            end = previous
+        return dict(model_sha256=sha, connected=True, path=steps[::-1])
+
+    def calculate(self, inputs: MotorCurrent) -> dict[str, Any]:
+        return {
+            "method": "motor_input_current_estimate/v1",
+            "current_a": motor_current(inputs),
+            "inputs": inputs.model_dump(),
+            "protection_selection": "NOT_RUN",
+        }
+
+    def numbering(
+        self,
+        project_id: Key,
+        expected_sha256: Digest,
+        start: int = 1,
+        kind: Literal["wire", "device", "terminal", "cable"] = "wire",
+        prefix: Text | None = None,
+        ids: list[Key] | None = None,
+    ) -> dict[str, Any]:
+        if start < 1:
+            raise ValueError("INVALID_START_NUMBER")
+        if kind in {"device", "cable"} and prefix is None:
+            raise ValueError("NUMBERING_PREFIX_REQUIRED")
+        if kind != "wire" and not ids:
+            raise ValueError("EXPLICIT_NUMBERING_TARGETS_REQUIRED")
+        if ids and len(ids) != len(set(ids)):
+            raise ValueError("DUPLICATE_NUMBERING_TARGET")
+        if kind == "wire" and prefix is not None:
+            raise ValueError("WIRE_NUMBERS_MUST_BE_NUMERIC")
+        with self.workspace.lock():
+            p, sha = self.workspace.read(project_id)
+            if sha != expected_sha256:
+                raise ValueError("STALE_MODEL")
+            data = p.model_dump(mode="json")
+            table, field = {
+                "wire": ("wires", "number"),
+                "device": ("devices", "tag"),
+                "terminal": ("terminals", "position"),
+                "cable": ("cables", "tag"),
+            }[kind]
+            rows = {row["id"]: row for row in data[table]}
+            requested = sorted(rows) if ids is None else ids
+            selected = [required(rows, key, "numbering.target") for key in requested]
+            if kind == "wire":
+                selected = [row for row in selected if row[field] is None]
+            targets = {row["id"] for row in selected}
+
+            def group(row):
+                return (
+                    row["strip"]
+                    if kind == "terminal"
+                    else row["enclosure"]
+                    if kind == "device"
+                    else ""
+                )
+
+            used = {
+                (group(row), row[field].casefold())
+                for row in rows.values()
+                if row[field] and row["id"] not in targets
+            }
+            number = start
+            assigned = {}
+            for row in selected:
+                value = f"{prefix or ''}{number}"
+                while (group(row), value.casefold()) in used:
+                    number += 1
+                    value = f"{prefix or ''}{number}"
+                if row[field] != value:
+                    row[field] = value
+                    assigned[row["id"]] = value
+                used.add((group(row), value.casefold()))
+                number += 1
+            return {
+                **(
+                    info(*self.workspace.commit(p, sha, data))
+                    if assigned
+                    else info(p, sha)
+                ),
+                "assigned": assigned,
+            }
+
+    def validate(self, project_id: Key, scope: Scope = "all") -> dict[str, Any]:
+        p, sha = self.workspace.read(project_id)
+        return {**check(p, scope), "model_sha256": sha}
+
+    def drawing(
+        self,
+        project_id: Key,
+        operation: Literal["plan", "build"] = "plan",
+        build_id: Key | None = None,
+        expected_sha256: Digest | None = None,
+    ) -> dict[str, Any]:
+        if operation == "build":
+            if build_id is None or expected_sha256 is None:
+                raise ValueError("BUILD_ID_AND_MODEL_HASH_REQUIRED")
+            return build(self.workspace, project_id, build_id, expected_sha256)
+        p, sha = self.workspace.read(project_id)
+        views = {
+            v: [{"ordinal": pg.ordinal, "family": pg.family} for pg in make_scene(p, v)]
+            for v in ("TECHNICAL", "SIMPLE")
+        }
+        return {"model_sha256": sha, "profiles": views}
+
+    def reports(
+        self,
+        project_id: Key,
+        name: Literal["bom", "wires", "cables", "cores", "terminals", "io"],
+        offset: int = 0,
+        limit: int = 100,
+    ) -> dict[str, Any]:
+        if offset < 0 or limit < 1 or limit > 1000:
+            raise ValueError("INVALID_REPORT_WINDOW")
+        p, sha = self.workspace.read(project_id)
+        rows = list_rows(p)[name]
+        return dict(
+            model_sha256=sha, total=len(rows), rows=rows[offset : offset + limit]
+        )
+
+    def revision(
+        self,
+        project_id: Key,
+        operation: Literal["history", "diff", "restore"] = "history",
+        older_sha256: Digest | None = None,
+        expected_sha256: Digest | None = None,
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        if operation == "restore":
+            with self.workspace.lock():
+                return self._revision(
+                    project_id, operation, older_sha256, expected_sha256, limit
+                )
+        return self._revision(
+            project_id, operation, older_sha256, expected_sha256, limit
+        )
+
+    def _revision(self, project_id, operation, older_sha256, expected_sha256, limit):
+        p, sha = self.workspace.read(project_id)
+        history = self.workspace.history(p, sha)
+        if operation == "history":
+            if not 1 <= limit <= 1000:
+                raise ValueError("INVALID_HISTORY_WINDOW")
+            return {
+                "history": [
+                    dict(revision=r.revision, sha256=d, parent=r.parent)
+                    for r, d in islice(history, limit)
+                ]
+            }
+        if older_sha256 is None:
+            raise ValueError("OLDER_REVISION_REQUIRED")
+        old = next((r for r, d in history if d == older_sha256), None)
+        if old is None:
+            raise ValueError("UNKNOWN_REVISION")
+        if operation == "restore":
+            if sha != expected_sha256:
+                raise ValueError("STALE_MODEL")
+            return info(*self.workspace.commit(p, sha, old.model_dump(mode="json")))
+        changes = {}
+        for table in RECORD_TYPES:
+            a, b = index(old, table), index(p, table)
+            changes[table] = dict(
+                added=sorted(b.keys() - a.keys()),
+                removed=sorted(a.keys() - b.keys()),
+                changed=sorted(k for k in a.keys() & b.keys() if a[k] != b[k]),
+            )
+        return {
+            "model_sha256": sha,
+            "changes": changes,
+            "profile_changed": old.profile != p.profile,
+        }
+
+    def verify(self, project_id: Key, build_id: Key) -> dict[str, Any]:
+        return verify(self.workspace, project_id, build_id)

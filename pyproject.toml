@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "panodraw-mcp"
+version = "0.1.0a1"
+description = "Local MCP and CLI for source-bound industrial electrical schematics"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = [
+  "ezdxf>=1.4,<2",
+  "filelock>=3.20,<4",
+  "mcp>=1.26,<2",
+  "pydantic>=2.12,<3",
+  "pypdf>=6,<7",
+  "reportlab>=4.4,<5",
+]
+[dependency-groups]
+dev = ["pytest>=8,<10", "ruff>=0.14,<1"]
+
+[project.scripts]
+panodraw = "panodraw_mcp.cli:main"
+panodraw-mcp = "panodraw_mcp.server:main"
+[tool.hatch.build.targets.wheel]
+packages = ["src/panodraw_mcp"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]
