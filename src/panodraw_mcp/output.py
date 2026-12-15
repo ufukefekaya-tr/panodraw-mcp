@@ -27,7 +27,14 @@ MM = 72 / 25.4
 
 def engine_binding() -> dict:
     package = Path(__file__).parent
-    files = ("engineering.py", "model.py", "output.py", "scene.py", "typography.py")
+    files = (
+        "automation.py",
+        "engineering.py",
+        "model.py",
+        "output.py",
+        "scene.py",
+        "typography.py",
+    )
     return {
         "panodraw_version": version("panodraw-mcp"),
         "source_sha256": digest(
@@ -47,7 +54,12 @@ def engine_binding() -> dict:
 
 APPID = "PANODRAW"
 VIEWS = ("TECHNICAL", "SIMPLE")
-LAYERS = {"wire": "PD_WIRES", "terminal": "PD_TERMINALS", "symbol": "PD_SYMBOLS"}
+LAYERS = {
+    "wire": "PD_WIRES",
+    "link": "PD_LINKS",
+    "terminal": "PD_TERMINALS",
+    "symbol": "PD_SYMBOLS",
+}
 
 
 def measure(text: str, size: float, limit: float) -> float:
@@ -76,8 +88,12 @@ def make_pdf(path: Path | BytesIO, pages: list[Page]):
         pdf.bookmarkPage(f"sheet-{page.ordinal}")
         pdf.addOutlineEntry(f"{page.ordinal}. {page.title}", f"sheet-{page.ordinal}")
         for stroke in page.strokes:
-            pdf.setLineWidth((0.45 if stroke.kind == "wire" else 0.28) * MM)
+            pdf.setLineWidth((0.45 if stroke.kind in {"wire", "link"} else 0.28) * MM)
+            if stroke.kind == "link":
+                pdf.setDash([2.0 * MM, 1.0 * MM])
             pdf.line(*(v * MM for xy in (stroke.a, stroke.b) for v in xy))
+            if stroke.kind == "link":
+                pdf.setDash()
         for x, y in page.marks:
             pdf.circle(x * MM, y * MM, 0.75 * MM, stroke=1)
         for label in page.labels:
@@ -115,6 +131,10 @@ def make_dxf(path: Path, page: Page):
     doc.appids.new(APPID)
     for name in (*LAYERS.values(), "PD_LABELS"):
         doc.layers.new(name, dxfattribs={"color": 7})
+    doc.linetypes.new(
+        "PD_CABLE_LINK",
+        dxfattribs={"description": "Connector-level cable", "pattern": [3, 2, -1]},
+    )
     msp = doc.modelspace()
     for line in page.strokes:
         ent = msp.add_line(
@@ -122,7 +142,8 @@ def make_dxf(path: Path, page: Page):
             line.b,
             dxfattribs={
                 "layer": LAYERS[line.kind],
-                "lineweight": 45 if line.kind == "wire" else 30,
+                "lineweight": 45 if line.kind in {"wire", "link"} else 30,
+                "linetype": "PD_CABLE_LINK" if line.kind == "link" else "CONTINUOUS",
             },
         )
         if line.identity:
@@ -149,6 +170,8 @@ def list_rows(p: Project) -> dict:
     ports = index(p, "ports")
     devices = index(p, "devices")
     strips = index(p, "strips")
+    wires = index(p, "wires")
+    cables = index(p, "cables")
     terminal_tags = {
         side: (strips[t.strip], t.position, direction)
         for t in p.terminals
@@ -174,9 +197,26 @@ def list_rows(p: Project) -> dict:
             if d.kind != "boundary"
         ],
         "wires": [
-            dict(w.model_dump(), from_tag=tag(w.a), to_tag=tag(w.b)) for w in p.wires
+            dict(w.model_dump(exclude={"medium"}), from_tag=tag(w.a), to_tag=tag(w.b))
+            for w in p.wires
+            if w.medium == "conductor"
         ],
         "cables": [c.model_dump() for c in p.cables],
+        "network": [
+            dict(
+                id=s.id,
+                protocol=s.protocol,
+                cable=s.cable,
+                cable_tag=cables[s.cable].tag,
+                function=s.function,
+                source=s.source,
+                connections="; ".join(
+                    f"{tag(wires[k].a)} > {tag(wires[k].b)}" for k in s.wires
+                ),
+                wire_ids=" ".join(s.wires),
+            )
+            for s in p.network_segments
+        ],
         "cores": [
             dict(
                 c.model_dump(),
@@ -234,6 +274,16 @@ def write_lists(folder: Path, project: Project):
             "to_tag",
         ),
         "cables": ("id", "tag", "source"),
+        "network": (
+            "id",
+            "protocol",
+            "cable",
+            "cable_tag",
+            "function",
+            "source",
+            "connections",
+            "wire_ids",
+        ),
         "cores": ("id", "cable", "label", "source", "wire"),
         "terminals": (
             "id",
@@ -293,9 +343,14 @@ def inspect_dxf(path: Path, page: Page):
             or e.dxf.get("invisible", 0)
             or e.transparency > 0.75
         )
-        if e.dxf.layer in (LAYERS["wire"], LAYERS["terminal"]):
+        if e.dxf.layer in (LAYERS["wire"], LAYERS["link"], LAYERS["terminal"]):
             if e.dxftype() != "LINE" or not visible or not e.has_xdata(APPID):
                 raise ValueError(f"DXF_NONCONDUCTOR_OR_HIDDEN {path.name}")
+            expected_type = (
+                "PD_CABLE_LINK" if e.dxf.layer == LAYERS["link"] else "CONTINUOUS"
+            )
+            if e.dxf.linetype != expected_type:
+                raise ValueError(f"DXF_LINK_STYLE_MISMATCH {path.name}")
             tags = tuple(t.value for t in e.get_xdata(APPID) if t.code == 1000)
             a, b = tuple(e.dxf.start), tuple(e.dxf.end)
             actual[(e.dxf.layer, tags, segment(a, b))] += 1
@@ -326,7 +381,10 @@ def inspect_dxf(path: Path, page: Page):
         raise ValueError(f"DXF_LABEL_MISMATCH {path.name}")
     if marks != Counter((coord(x), coord(y), 0.75) for x, y in page.marks):
         raise ValueError(f"DXF_PORT_MARK_MISMATCH {path.name}")
-    return sum(v for (layer, _, _), v in actual.items() if layer == LAYERS["wire"])
+    return (
+        sum(v for (layer, _, _), v in actual.items() if layer == LAYERS["wire"]),
+        sum(v for (layer, _, _), v in actual.items() if layer == LAYERS["link"]),
+    )
 
 
 def inspect_pdf(path: Path, pages: list[Page]):
@@ -448,17 +506,57 @@ def build(workspace: Workspace, project_id: str, build_id: str, expected: str) -
     return {"build_id": build_id, "path": str(target), **manifest}
 
 
+def inspect_layout(pages: list[Page]):
+    edges = set()
+    for page in pages:
+        boxes = []
+        for label in page.labels:
+            width = measure(label.text, label.size, label.width)
+            box = (
+                label.x,
+                label.y - label.size * 0.32,
+                label.x + width,
+                label.y + label.size,
+            )
+            if (
+                label.size < 2.5
+                or box[0] < 9
+                or box[1] < 9
+                or box[2] > page.width - 9
+                or box[3] > page.height - 9
+            ):
+                raise ValueError(
+                    f"PRINT_LABEL_OUTSIDE_PROFILE {page.ordinal} {label.text}"
+                )
+            for text, other in boxes:
+                if (
+                    min(box[2], other[2]) - max(box[0], other[0]) > 0.2
+                    and min(box[3], other[3]) - max(box[1], other[1]) > 0.2
+                ):
+                    raise ValueError(
+                        f"PRINT_LABEL_OVERLAP {page.ordinal} {text} | {label.text}"
+                    )
+            boxes.append((label.text, box))
+            if label.target_page is not None:
+                anchor = (page.ordinal, label.reference_xy)
+                target = (label.target_page, label.target_xy)
+                edges.add((anchor, target, label.text.split(" ", 1)[0]))
+    if any((target, anchor, role) not in edges for anchor, target, role in edges):
+        raise ValueError("PRINT_REFERENCE_NOT_RECIPROCAL")
+
+
 def inspect_outputs(folder: Path, project: Project) -> dict:
     results = {}
     canonical = {w.id: (w.net, frozenset((w.a, w.b))) for w in project.wires}
     for view in VIEWS:
         planned = make_scene(project, view)
+        inspect_layout(planned)
         sub = folder / view
         observed = Counter(
             (line.identity, frozenset((line.start, line.end)))
             for page in planned
             for line in page.strokes
-            if line.kind == "wire"
+            if line.kind in {"wire", "link"}
         )
         if observed != Counter((key, ends) for key, (_, ends) in canonical.items()):
             raise ValueError(f"CANONICAL_ENDPOINT_COVERAGE_MISMATCH {view}")
@@ -468,14 +566,18 @@ def inspect_outputs(folder: Path, project: Project) -> dict:
         plotted_ports = {port for (_, ends) in observed for port in ends}
         if any(not c.spare and c.port not in plotted_ports for c in project.channels):
             raise ValueError(f"ACTIVE_IO_DRAWING_COVERAGE_MISMATCH {view}")
-        count = sum(
+        counts = [
             inspect_dxf(sub / f"sheet-{page.ordinal:04}.dxf", page) for page in planned
-        )
-        if count != len(project.wires):
-            raise ValueError(f"WIRE_COVERAGE_MISMATCH {view}")
+        ]
+        count = sum(w for w, _ in counts)
+        links = sum(v for _, v in counts)
+        expected_links = sum(w.medium == "cable_link" for w in project.wires)
+        if links != expected_links or count + links != len(project.wires):
+            raise ValueError(f"WIRE_OR_LINK_COVERAGE_MISMATCH {view}")
         results[view] = {
             "pages": len(planned),
             "wires": count,
+            "network_links": links,
             "pdf_links": inspect_pdf(sub / "drawing.pdf", planned),
             "scene_sha256": digest(json_bytes(snapshot(planned))),
         }

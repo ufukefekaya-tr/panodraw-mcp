@@ -233,6 +233,8 @@ def field_link(project: Project, req: FieldLink) -> dict:
 def graph(p: Project):
     adjacency = defaultdict(list)
     for w in p.wires:
+        if w.medium == "cable_link":
+            continue
         adjacency[w.a].append((w.b, w.id))
         adjacency[w.b].append((w.a, w.id))
     for t in p.terminals:
@@ -266,7 +268,8 @@ def check(p: Project, scope: str) -> dict:
         by_net = defaultdict(set)
         adjacency = graph(p)
         for w in p.wires:
-            by_net[w.net].update((w.a, w.b))
+            if w.medium == "conductor":
+                by_net[w.net].update((w.a, w.b))
         disconnected = [
             k
             for k, v in sorted(by_net.items())
@@ -277,7 +280,12 @@ def check(p: Project, scope: str) -> dict:
             "FAIL" if disconnected else "PASS" if p.wires else "NOT_RUN",
             disconnected,
         )
-        wired = {endpoint for w in p.wires for endpoint in (w.a, w.b)}
+        wired = {
+            endpoint
+            for w in p.wires
+            if w.medium == "conductor"
+            for endpoint in (w.a, w.b)
+        }
         unwired = sorted(
             c.id for c in p.channels if not c.spare and c.port not in wired
         )
@@ -308,7 +316,9 @@ def check(p: Project, scope: str) -> dict:
         unknown = [r.id for r in p.requirements if r.input_needed]
         unknown += [x.id for x in p.ports if x.physical_pin is None]
         unknown += [x.id for x in p.channels if not x.spare and x.address is None]
-        unknown += [x.id for x in p.wires if x.cable and not x.core]
+        unknown += [
+            x.id for x in p.wires if x.medium == "conductor" and x.cable and not x.core
+        ]
         rule(
             "ENGINEERING_EVIDENCE",
             "FAIL" if unknown else "NOT_RUN",

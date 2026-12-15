@@ -78,11 +78,24 @@ class DevicePath(Record):
     source: Key
 
 
+Interface = Literal[
+    "ethernet",
+    "ethercat_in",
+    "ethercat_out",
+    "rs485_d1",
+    "rs485_d0",
+    "rs485_common",
+    "feedback_drive",
+    "feedback_motor",
+]
+
+
 class Port(Record):
     id: Key
     device: Key
     label: Text
     role: Role = "signal"
+    interface: Interface | None = None
     source: Key
     physical_pin: Text | None = None
     pin_source: Key | None = None
@@ -138,6 +151,15 @@ class Core(Record):
     source: Key
 
 
+class NetworkSegment(Record):
+    id: Key
+    protocol: Literal["ethernet", "ethercat", "rs485", "motor_feedback"]
+    cable: Key
+    function: Key
+    wires: Annotated[list[Key], Field(min_length=1, max_length=3)]
+    source: Key
+
+
 class Wire(Record):
     id: Key
     net: Key
@@ -145,6 +167,7 @@ class Wire(Record):
     a: Key
     b: Key
     source: Key
+    medium: Literal["conductor", "cable_link"] = "conductor"
     number: Number | None = None
     cable: Key | None = None
     core: Key | None = None
@@ -191,6 +214,7 @@ class Project(Record):
     cables: list[Cable] = Field(default_factory=list)
     cores: list[Core] = Field(default_factory=list)
     wires: list[Wire] = Field(default_factory=list)
+    network_segments: list[NetworkSegment] = Field(default_factory=list)
     channels: list[Channel] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -213,6 +237,7 @@ RECORD_TYPES = {
     "cables": Cable,
     "cores": Core,
     "wires": Wire,
+    "network_segments": NetworkSegment,
     "channels": Channel,
 }
 
@@ -261,6 +286,8 @@ def validate_graph(p: Project) -> None:
             check_manufacturer(sources, d.part_source, d.id)
     for port in p.ports:
         required(tables["devices"], port.device, f"{port.id}.device")
+        if port.interface and port.role != "data":
+            raise ValueError(f"DATA_INTERFACE_ROLE_REQUIRED {port.id}")
         if bool(port.physical_pin) != bool(port.pin_source):
             raise ValueError(f"PIN_EVIDENCE_REQUIRED {port.id}")
         if port.pin_source:
@@ -275,6 +302,13 @@ def validate_graph(p: Project) -> None:
         net = required(tables["nets"], wire.net, f"{wire.id}.net")
         potential = tables["potentials"][net.potential]
         required(tables["functions"], wire.function, f"{wire.id}.function")
+        if wire.medium == "cable_link" and (
+            wire.core is not None
+            or wire.number is not None
+            or potential.role != "data"
+            or wire.cable is None
+        ):
+            raise ValueError(f"INVALID_CABLE_LINK_METADATA {wire.id}")
         if wire.a == wire.b:
             raise ValueError(f"SELF_CONNECTION {wire.id}")
         if wire.cable:
@@ -341,6 +375,9 @@ def validate_graph(p: Project) -> None:
             raise ValueError(f"ADDRESS_EVIDENCE_REQUIRED {channel.id}")
         if channel.address_source:
             required(sources, channel.address_source, f"{channel.id}.address_source")
+    from .automation import validate_networks
+
+    validate_networks(p, tables)
     unique(
         (
             (tables["ports"][c.port].device, c.address.casefold())

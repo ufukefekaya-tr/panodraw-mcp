@@ -28,6 +28,7 @@ class Label:
     width: float = 100
     target_page: int | None = None
     target_xy: tuple[float, float] | None = None
+    reference_xy: tuple[float, float] | None = None
 
 
 @dataclass
@@ -170,7 +171,8 @@ def make_scene(p: Project, view: str) -> list[Page]:
                                 )
                             )
                             drawn_bridges.add(t.id)
-                    page.strokes.append(Stroke((x1, y), (x2, y), "wire", wire.id, a, b))
+                    kind = "link" if wire.medium == "cable_link" else "wire"
+                    page.strokes.append(Stroke((x1, y), (x2, y), kind, wire.id, a, b))
                     potential = potentials[nets[wire.net].potential]
                     fields = [wire.number, nets[wire.net].label, potential.label]
                     if wire.cable:
@@ -268,6 +270,7 @@ def make_scene(p: Project, view: str) -> list[Page]:
                     52,
                     target_no,
                     (target_x, target_y),
+                    (x, y),
                 )
             )
     for page in pages:
@@ -328,9 +331,24 @@ def add_endpoint(
         alias = "IN" if port_id == t.inner else "OUT"
     elif channel:
         alias = channel.address or port.label
-    suffix = f" {alias}" if view == "TECHNICAL" or channel or port_id in by_port else ""
+    suffix = (
+        f" {alias}"
+        if (
+            view == "TECHNICAL"
+            or channel
+            or port_id in by_port
+            or port.interface
+            or device.kind == "drive"
+            or port.role == "pe"
+        )
+        else ""
+    )
     at = x - 39 if begin else x + 3
-    page.labels.append(Label(at, y + 3, tag + suffix, 3, 39))
+    endpoint_lines = wrap(tag + suffix, 3, 39)
+    if len(endpoint_lines) > 2:
+        raise ValueError(f"ENDPOINT_TAG_REQUIRES_SHORTER_NAME {port_id}")
+    for i, line in enumerate(reversed(endpoint_lines)):
+        page.labels.append(Label(at, y + 3 + i * 4.5, line, 3, 39))
     if view == "SIMPLE" and (channel or device.description):
         label = channel.name if channel else device.description
         lines = wrap(label, 2.5, 39)
@@ -343,7 +361,16 @@ def add_endpoint(
         return
     tip = (x + sign * 5, y)
     page.strokes.append(Stroke((x, y), tip))
-    if device.kind in {"switch", "contactor", "protection", "relay"}:
+    if device.kind == "motor":
+        center = x + sign * 8
+        for a, b in (
+            ((center - 2, y - 1.8), (center - 2, y + 1.8)),
+            ((center - 2, y + 1.8), (center, y)),
+            ((center, y), (center + 2, y + 1.8)),
+            ((center + 2, y + 1.8), (center + 2, y - 1.8)),
+        ):
+            page.strokes.append(Stroke(a, b))
+    elif device.kind in {"switch", "contactor", "protection", "relay"}:
         page.strokes.append(Stroke(tip, (x + sign * 10, y + 2)))
     else:
         xa, xb = sorted((tip[0], tip[0] + sign * 4))

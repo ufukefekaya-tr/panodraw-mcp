@@ -8,6 +8,14 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, TypeAdapter
 
+from .automation import (
+    CableLink,
+    DriveBranch,
+    RS485Bus,
+    cable_link,
+    drive_branch,
+    rs485_bus,
+)
 from .engineering import (
     FieldLink,
     MotorCurrent,
@@ -48,10 +56,11 @@ Table = Literal[
     "cables",
     "cores",
     "wires",
+    "network_segments",
     "channels",
 ]
 Scope = Literal[
-    "all", "connectivity", "electrical", "drawing", "safety", "layout", "release"
+    "all", "connectivity", "electrical", "drawing", "safety", "layout", "release", "iec"
 ]
 
 CATALOG = (
@@ -68,6 +77,27 @@ CATALOG = (
         "title": "Explicit PLC channel and field port through a feedthrough",
         "source": "Panodraw generic functional template v1",
         "model_schema": FieldLink.model_json_schema(),
+    },
+    {
+        "id": "drive-branch",
+        "family": "drive_power",
+        "title": "Three-phase VFD or servo branch with segregated input and output",
+        "source": "Panodraw generic functional template v1",
+        "model_schema": DriveBranch.model_json_schema(),
+    },
+    {
+        "id": "cable-link",
+        "family": "network",
+        "title": "Ethernet, EtherCAT or motor feedback connector link",
+        "source": "Panodraw generic connection template v1",
+        "model_schema": CableLink.model_json_schema(),
+    },
+    {
+        "id": "rs485-bus",
+        "family": "network",
+        "title": "Linear RS-485 D1, D0 and common bus with specified cable segments",
+        "source": "Panodraw generic connection template v1",
+        "model_schema": RS485Bus.model_json_schema(),
     },
     {
         "id": "explicit-circuit",
@@ -100,13 +130,45 @@ class AddFieldLink(Record):
     request: FieldLink
 
 
+class AddDrive(Record):
+    op: Literal["drive_branch"]
+    request: DriveBranch
+
+
+class AddCableLink(Record):
+    op: Literal["cable_link"]
+    request: CableLink
+
+
+class AddRS485(Record):
+    op: Literal["rs485_bus"]
+    request: RS485Bus
+
+
+TEMPLATES = {
+    AddMotor: motor_feeder,
+    AddFieldLink: field_link,
+    AddDrive: drive_branch,
+    AddCableLink: cable_link,
+    AddRS485: rs485_bus,
+}
+
+
 class SetProfile(Record):
     op: Literal["profile"]
     profile: Profile
 
 
 Command = Annotated[
-    Upsert | Remove | AddMotor | AddFieldLink | SetProfile, Field(discriminator="op")
+    Upsert
+    | Remove
+    | AddMotor
+    | AddFieldLink
+    | AddDrive
+    | AddCableLink
+    | AddRS485
+    | SetProfile,
+    Field(discriminator="op"),
 ]
 
 
@@ -210,13 +272,9 @@ class Panodraw:
                     del tables[cmd.table][cmd.id]
                 elif isinstance(cmd, SetProfile):
                     data["profile"] = cmd.profile.model_dump(mode="json")
-                elif isinstance(cmd, (AddMotor, AddFieldLink)):
+                else:
                     temp = Project.model_validate_json(json_bytes(materialize()))
-                    generated = (
-                        motor_feeder(temp, cmd.request)
-                        if isinstance(cmd, AddMotor)
-                        else field_link(temp, cmd.request)
-                    )
+                    generated = TEMPLATES[type(cmd)](temp, cmd.request)
                     for table, rows in generated.items():
                         for row in rows:
                             if row["id"] in tables[table]:
@@ -234,7 +292,8 @@ class Panodraw:
             return dict(
                 model_sha256=sha,
                 nets=sorted(x.id for x in p.nets),
-                wires=[w.model_dump() for w in p.wires],
+                wires=[w.model_dump() for w in p.wires if w.medium == "conductor"],
+                network_segments=[s.model_dump() for s in p.network_segments],
                 terminal_links=[t.model_dump() for t in p.terminals],
             )
         ports = index(p, "ports")
@@ -294,7 +353,11 @@ class Panodraw:
             requested = sorted(rows) if ids is None else ids
             selected = [required(rows, key, "numbering.target") for key in requested]
             if kind == "wire":
-                selected = [row for row in selected if row[field] is None]
+                selected = [
+                    row
+                    for row in selected
+                    if row[field] is None and row["medium"] == "conductor"
+                ]
             targets = {row["id"] for row in selected}
 
             def group(row):
@@ -332,8 +395,19 @@ class Panodraw:
                 "assigned": assigned,
             }
 
-    def validate(self, project_id: Key, scope: Scope = "all") -> dict[str, Any]:
+    def validate(
+        self, project_id: Key, scope: Scope = "all", build_id: Key | None = None
+    ) -> dict[str, Any]:
         p, sha = self.workspace.read(project_id)
+        if scope == "iec":
+            from .iec import assess
+
+            result = verify(self.workspace, project_id, build_id) if build_id else None
+            if result and result["model_sha256"] != sha:
+                raise ValueError("IEC_BUILD_REVISION_MISMATCH")
+            return {**assess(p, result), "model_sha256": sha}
+        if build_id is not None:
+            raise ValueError("BUILD_ID_ONLY_FOR_IEC_SCOPE")
         return {**check(p, scope), "model_sha256": sha}
 
     def drawing(
@@ -357,7 +431,7 @@ class Panodraw:
     def reports(
         self,
         project_id: Key,
-        name: Literal["bom", "wires", "cables", "cores", "terminals", "io"],
+        name: Literal["bom", "wires", "cables", "cores", "terminals", "io", "network"],
         offset: int = 0,
         limit: int = 100,
     ) -> dict[str, Any]:
