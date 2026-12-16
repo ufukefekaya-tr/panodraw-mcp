@@ -6,7 +6,7 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 
 from .model import Project, index
-from .typography import wrap
+from .typography import text_width, wrap
 
 
 @dataclass
@@ -41,6 +41,7 @@ class Page:
     strokes: list[Stroke] = field(default_factory=list)
     marks: list[tuple[float, float]] = field(default_factory=list)
     labels: list[Label] = field(default_factory=list)
+    composed: bool = False
 
 
 def snapshot(pages):
@@ -103,9 +104,30 @@ def make_scene(p: Project, view: str) -> list[Page]:
     channels = {c.port: c for c in p.channels}
     by_port = {v: t.id for t in p.terminals for v in (t.inner, t.outer)}
     device_links = {frozenset((link.a, link.b)): link for link in p.device_paths}
+    occurrences = defaultdict(list)
+    pages = []
+    drawn_bridges = set()
+    relations = []
+    reference_tags = {}
+    used = set()
+    if p.diagrams:
+        from .diagrams import Composition
+
+        composer = Composition(p, (width, height), occurrences)
+        for diagram in sorted(p.diagrams, key=lambda d: d.id):
+            page, bridges, functional_refs = composer.draw(diagram, len(pages) + 1)
+            pages.append(page)
+            drawn_bridges.update(bridges)
+            relations.extend(
+                ((page.ordinal, *a), (page.ordinal, *b), role)
+                for a, b, role in functional_refs
+            )
+        used = composer.used
+        reference_tags = composer.reference_tags
     groups = defaultdict(list)
     for w in p.wires:
-        groups[functions[w.function].family].append(w)
+        if w.id not in used:
+            groups[functions[w.function].family].append(w)
 
     def port_order(port):
         connector = ports[port]
@@ -113,9 +135,6 @@ def make_scene(p: Project, view: str) -> list[Page]:
         priority = {"supply": 0, "sensor": 1, "switch": 1, "plc": 2}.get(owner.kind, 3)
         return (connector.role == "pe", priority, owner.tag, connector.label, port)
 
-    occurrences = defaultdict(list)
-    pages = []
-    drawn_bridges = set()
     for family, wires in sorted(groups.items()):
         by_function = defaultdict(list)
         for wire in wires:
@@ -228,6 +247,8 @@ def make_scene(p: Project, view: str) -> list[Page]:
         refs[a].add((prefix, b))
         refs[b].add((prefix, a))
 
+    for a, b, role in relations:
+        pair(a, b, role)
     for locations in occurrences.values():
         ordered = sorted(set(locations))
         for a, b in zip(ordered, ordered[1:], strict=False):
@@ -261,21 +282,60 @@ def make_scene(p: Project, view: str) -> list[Page]:
             page = pages[page_no - 1]
             # Reference lanes sit under the connection and are independent of the endpoint caption.
             offset = -55 if x >= width / 2 else 3
+            text = (
+                f"{prefix} /{target_no}.{chr(65 + row)}{col + p.profile.column_origin}"
+            )
+            alias = reference_tags.get((page_no, x, y)) or reference_tags.get(target)
+            if alias:
+                text = f"{text} {alias}"
+            anchor = (x + offset, y - 8 - i * 3.5)
+            if page.composed:
+                anchor = place_reference(page, x, y, text)
             page.labels.append(
-                Label(
-                    x + offset,
-                    y - 8 - i * 3.5,
-                    f"{prefix} /{target_no}.{chr(65 + row)}{col + p.profile.column_origin}",
-                    2.5,
-                    52,
-                    target_no,
-                    (target_x, target_y),
-                    (x, y),
-                )
+                Label(*anchor, text, 2.5, 52, target_no, (target_x, target_y), (x, y))
             )
     for page in pages:
         decorate(p, page, len(pages), view)
     return pages
+
+
+def place_reference(page, x, y, text):
+    width = text_width(text, 2.5)
+    offsets = (4, -width - 4, 13, -width - 13)
+    occupied = [
+        (
+            label.x,
+            label.y - 0.85,
+            label.x + text_width(label.text, label.size),
+            label.y + label.size,
+        )
+        for label in page.labels
+    ]
+    vertical = (
+        (12, 17, -8, 5, -13, -18)
+        if y > page.height * 0.78
+        else (-8, 5, -13, 10, -18, 15, -23, 20)
+    )
+    for dy in vertical:
+        for dx in offsets:
+            left, bottom = x + dx, y + dy
+            box = (left, bottom - 0.85, left + width, bottom + 2.5)
+            if not (
+                17 < box[0]
+                and box[2] < page.width - 10
+                and 25 < box[1]
+                and box[3] < page.height - 40
+            ):
+                continue
+            if not any(
+                box[0] < right + 0.4
+                and other_left - 0.4 < box[2]
+                and box[1] < top + 0.4
+                and other_bottom - 0.4 < box[3]
+                for other_left, other_bottom, right, top in occupied
+            ):
+                return left, bottom
+    raise ValueError(f"NO_REFERENCE_LABEL_SPACE {page.family} {text}")
 
 
 def draw_device_path(page: Page, kind: str, left: float, right: float, y: float):

@@ -1,0 +1,25 @@
+# Independent drawing review
+
+Use the same `review` actions over MCP and the CLI. Each project stores a local `review.json`. Model history and prior build directories remain immutable.
+
+| Operation | Inputs and result |
+|---|---|
+| `start` | An explicit goal ID and objective. Initial state is `AWAITING_CANDIDATE`. |
+| `submit` | The new build ID, exact verified manifest SHA-256, designer identity and latest `state_sha256`. The built model must be current. Status becomes `AWAITING_INDEPENDENT_REVIEW`. |
+| `decide` | An independent reviewer, exact manifest hash and the real PDF and DXF hashes from the pages opened in both profiles. A RED must have an open blocking or major finding. |
+| `status` | Goal, open findings, prior rounds, next action and state hash. Project status and file verification also surface the active review. |
+
+## Continue after a rejection
+
+1. Record each finding with a stable ID, the reviewed page, what is wrong and a concrete acceptance test.
+2. Read the open findings on resume. Change the source model or rendering engine. Build a newly named archive and verify it.
+3. Submit the current manifest and ask an independent reviewer to reopen the actual PDF and DXF. Include a retest for every resolved finding. Keep any remaining findings open and repeat.
+4. Treat the goal as accepted when its current manifest returns `ACCEPTED_REVIEW_DRAFT`. A change of model makes the earlier candidate stale.
+
+Geometry findings cite plotted wire IDs. The retest must reopen the original profile on a sheet containing the same wire IDs, and the old sheet geometry must be absent from that profile. A title edit leaves that hash unchanged. The geometric guard is an input to an independent retest. It does not determine whether the changed drawing is correct. For a label-only finding, explicitly set `geometry_required` to false.
+
+The local identities are declarations supplied by the caller. The service rejects a matching designer and reviewer identity and checks the exact manifest and artifact hashes. The reviewer must personally inspect the files. This workflow has no authentication or engineering signing authority. Draft acceptance does not authorize manufacture, commissioning or standards conformity.
+
+## Composed sheets
+
+Add `diagrams` with the ordinary `design` upsert contract. Read the JSON schema through `project`. The supported kinds are `drive_power` and `transformer_heating`. Map each role to source-backed ports, device functions and feedthrough terminals. The composer follows actual conductor edges. It rejects mismatched references, missing conductors and wired ports declared open. Contacts and windings remain symbol geometry. Bent conductors keep one physical wire ID.

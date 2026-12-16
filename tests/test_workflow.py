@@ -217,7 +217,8 @@ def test_stdio_from_unrelated_cwd_and_after_restart(tmp_path):
             ClientSession(read, write) as session,
         ):
             await session.initialize()
-            assert len((await session.list_tools()).tools) == 12
+            tools = {tool.name for tool in (await session.list_tools()).tools}
+            assert {"project", "drawing", "verify", "review"} <= tools
             result = await session.call_tool(
                 "project",
                 {

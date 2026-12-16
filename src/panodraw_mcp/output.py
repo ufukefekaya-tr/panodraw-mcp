@@ -29,6 +29,7 @@ def engine_binding() -> dict:
     package = Path(__file__).parent
     files = (
         "automation.py",
+        "diagrams.py",
         "engineering.py",
         "model.py",
         "output.py",
@@ -326,7 +327,7 @@ def inspect_dxf(path: Path, page: Page):
     doc = ezdxf.readfile(path)
     expected = Counter()
     for s in page.strokes:
-        if s.identity:
+        if s.identity and s.kind != "symbol":
             expected[
                 (LAYERS[s.kind], (s.identity, s.start, s.end), segment(s.a, s.b))
             ] += 1
@@ -355,7 +356,12 @@ def inspect_dxf(path: Path, page: Page):
             a, b = tuple(e.dxf.start), tuple(e.dxf.end)
             actual[(e.dxf.layer, tags, segment(a, b))] += 1
         if e.dxftype() == "LINE" and e.dxf.layer == LAYERS["symbol"] and visible:
-            symbols[segment(tuple(e.dxf.start), tuple(e.dxf.end))] += 1
+            tags = (
+                tuple(t.value for t in e.get_xdata(APPID) if t.code == 1000)
+                if e.has_xdata(APPID)
+                else ()
+            )
+            symbols[(tags, segment(tuple(e.dxf.start), tuple(e.dxf.end)))] += 1
         if e.dxftype() == "TEXT" and e.dxf.layer == "PD_LABELS" and visible:
             labels[
                 (
@@ -372,7 +378,9 @@ def inspect_dxf(path: Path, page: Page):
     if actual != expected:
         raise ValueError(f"DXF_CONDUCTOR_MISMATCH {path.name}")
     if symbols != Counter(
-        segment(s.a, s.b) for s in page.strokes if s.kind == "symbol"
+        ((s.identity, s.start, s.end) if s.identity else (), segment(s.a, s.b))
+        for s in page.strokes
+        if s.kind == "symbol"
     ):
         raise ValueError(f"DXF_SYMBOL_MISMATCH {path.name}")
     if labels != Counter(
@@ -382,8 +390,8 @@ def inspect_dxf(path: Path, page: Page):
     if marks != Counter((coord(x), coord(y), 0.75) for x, y in page.marks):
         raise ValueError(f"DXF_PORT_MARK_MISMATCH {path.name}")
     return (
-        sum(v for (layer, _, _), v in actual.items() if layer == LAYERS["wire"]),
-        sum(v for (layer, _, _), v in actual.items() if layer == LAYERS["link"]),
+        {tags[0] for layer, tags, _ in actual if layer == LAYERS["wire"]},
+        {tags[0] for layer, tags, _ in actual if layer == LAYERS["link"]},
     )
 
 
@@ -545,6 +553,32 @@ def inspect_layout(pages: list[Page]):
         raise ValueError("PRINT_REFERENCE_NOT_RECIPROCAL")
 
 
+def conductor_paths(page: Page) -> None:
+    """Each wire ID denotes one connected, unbranched plotted conductor."""
+    paths = {}
+    for stroke in page.strokes:
+        if stroke.kind in {"wire", "link"}:
+            paths.setdefault(stroke.identity, []).append((stroke.a, stroke.b))
+    for wire, strokes in paths.items():
+        neighbors = {}
+        for a, b in strokes:
+            neighbors.setdefault(a, set()).add(b)
+            neighbors.setdefault(b, set()).add(a)
+        ends = [point for point, adjacent in neighbors.items() if len(adjacent) == 1]
+        if len(ends) != 2 or any(len(adjacent) > 2 for adjacent in neighbors.values()):
+            raise ValueError(f"CONDUCTOR_NOT_A_PATH {page.ordinal} {wire}")
+        visited = set()
+        point = ends[0]
+        while point not in visited:
+            visited.add(point)
+            unvisited = neighbors[point] - visited
+            if not unvisited:
+                break
+            point = unvisited.pop()
+        if visited != neighbors.keys() or len(strokes) != len(visited) - 1:
+            raise ValueError(f"CONDUCTOR_NOT_CONTINUOUS {page.ordinal} {wire}")
+
+
 def inspect_outputs(folder: Path, project: Project) -> dict:
     results = {}
     canonical = {w.id: (w.net, frozenset((w.a, w.b))) for w in project.wires}
@@ -552,30 +586,48 @@ def inspect_outputs(folder: Path, project: Project) -> dict:
         planned = make_scene(project, view)
         inspect_layout(planned)
         sub = folder / view
-        observed = Counter(
-            (line.identity, frozenset((line.start, line.end)))
-            for page in planned
-            for line in page.strokes
-            if line.kind in {"wire", "link"}
-        )
-        if observed != Counter((key, ends) for key, (_, ends) in canonical.items()):
+        observed = {}
+        for page in planned:
+            conductor_paths(page)
+            for line in page.strokes:
+                if line.kind not in {"wire", "link"}:
+                    continue
+                identity = (page.ordinal, frozenset((line.start, line.end)))
+                if observed.setdefault(line.identity, identity) != identity:
+                    raise ValueError(f"CONDUCTOR_SPLIT_OR_REIDENTIFIED {line.identity}")
+        if {key: ends for key, (_, ends) in observed.items()} != {
+            key: ends for key, (_, ends) in canonical.items()
+        }:
             raise ValueError(f"CANONICAL_ENDPOINT_COVERAGE_MISMATCH {view}")
         actual = sorted(x.name for x in sub.iterdir() if x.suffix == ".dxf")
         if actual != sorted(f"sheet-{page.ordinal:04}.dxf" for page in planned):
             raise ValueError(f"DXF_PAGE_COUNT_MISMATCH {view}")
-        plotted_ports = {port for (_, ends) in observed for port in ends}
+        plotted_ports = {port for (_, ends) in observed.values() for port in ends}
         if any(not c.spare and c.port not in plotted_ports for c in project.channels):
             raise ValueError(f"ACTIVE_IO_DRAWING_COVERAGE_MISMATCH {view}")
         counts = [
             inspect_dxf(sub / f"sheet-{page.ordinal:04}.dxf", page) for page in planned
         ]
-        count = sum(w for w, _ in counts)
-        links = sum(v for _, v in counts)
+        count = len(set().union(*(w for w, _ in counts)))
+        links = len(set().union(*(v for _, v in counts)))
         expected_links = sum(w.medium == "cable_link" for w in project.wires)
         if links != expected_links or count + links != len(project.wires):
             raise ValueError(f"WIRE_OR_LINK_COVERAGE_MISMATCH {view}")
+        by_sheet = [
+            digest(
+                json_bytes(
+                    {
+                        "strokes": [vars(line) for line in page.strokes],
+                        "ports": page.marks,
+                    }
+                )
+            )
+            for page in planned
+        ]
         results[view] = {
             "pages": len(planned),
+            "geometry_sha256": digest(json_bytes(by_sheet)),
+            "sheet_geometry_sha256": by_sheet,
             "wires": count,
             "network_links": links,
             "pdf_links": inspect_pdf(sub / "drawing.pdf", planned),

@@ -18,7 +18,13 @@ def create_server(path: Path) -> FastMCP:
             "Record user decisions and evidence before applying electrical commands. Ask the user for "
             "missing technical values. Keep functional labels separate from manufacturer pin data. "
             "Use the current model hash for every change and every build. Use drawing to produce "
-            "engineering review drafts and verify to check exported files. Never claim manufacturing approval."
+            "engineering review drafts and verify to check exported files. Verify PASS is output "
+            "integrity only. For a visual quality goal, start or resume review, submit the exact "
+            "verified manifest and obtain an independent PDF and DXF review. When RED is "
+            "recorded, keep the goal open, act on its findings, submit a new candidate and "
+            "request individual retests. Do not close a goal or present the draft as accepted "
+            "until review returns ACCEPTED_REVIEW_DRAFT for the current model. Never claim "
+            "manufacturing approval."
         ),
     )
     for name, description in TOOLS.items():

@@ -185,6 +185,59 @@ class Channel(Record):
     spare: bool = False
 
 
+class DrivePhase(Record):
+    source_port: Key
+    inlet_terminal: Key
+    poles: list[Key]
+    drive_input: Key
+    drive_output: Key
+    field_terminal: Key
+    motor_port: Key
+
+
+class DriveEarth(Record):
+    source_port: Key
+    inlet_terminal: Key
+    bond: Key
+    drive_port: Key
+    field_terminal: Key
+    motor_port: Key
+
+
+class DriveDiagram(Record):
+    kind: Literal["drive_power"]
+    id: Key
+    title: Text
+    source: Key
+    phases: Annotated[list[DrivePhase], Field(min_length=3, max_length=3)]
+    earth: DriveEarth
+
+
+class HeatingDiagram(Record):
+    kind: Literal["transformer_heating"]
+    id: Key
+    title: Text
+    source: Key
+    line: Key
+    neutral: Key
+    breaker: Key
+    contact: Key
+    open_contact: Key | None = None
+    coil: Key
+    coil_supply: Key
+    coil_return: Key
+    primary: Annotated[list[Key], Field(min_length=2, max_length=2)]
+    secondary: Annotated[list[Key], Field(min_length=2, max_length=2)]
+    unused_secondary_end: Key | None = None
+    earth: Key
+    earth_source: Key
+    field_terminals: Annotated[list[Key], Field(min_length=2, max_length=2)]
+    load: Annotated[list[Key], Field(min_length=2, max_length=2)]
+
+
+Diagram = Annotated[DriveDiagram | HeatingDiagram, Field(discriminator="kind")]
+
+
 class Profile(Record):
     paper: Literal["A3", "A4"] = "A3"
     language: Literal["en", "tr"] = "en"
@@ -216,6 +269,7 @@ class Project(Record):
     wires: list[Wire] = Field(default_factory=list)
     network_segments: list[NetworkSegment] = Field(default_factory=list)
     channels: list[Channel] = Field(default_factory=list)
+    diagrams: list[Diagram] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def check_references(self) -> Project:
@@ -239,6 +293,7 @@ RECORD_TYPES = {
     "wires": Wire,
     "network_segments": NetworkSegment,
     "channels": Channel,
+    "diagrams": Diagram,
 }
 
 

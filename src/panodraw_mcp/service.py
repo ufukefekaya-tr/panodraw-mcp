@@ -38,7 +38,8 @@ from .model import (
     index,
     required,
 )
-from .output import build, list_rows, verify
+from .output import build, inspect_layout, list_rows, verify
+from .review import Candidate, Decision, ReviewGoal, review, review_summary
 from .scene import make_scene
 from .store import Workspace, json_bytes
 
@@ -58,6 +59,7 @@ Table = Literal[
     "wires",
     "network_segments",
     "channels",
+    "diagrams",
 ]
 Scope = Literal[
     "all", "connectivity", "electrical", "drawing", "safety", "layout", "release", "iec"
@@ -220,7 +222,11 @@ class Panodraw:
                 profile=profile or Profile(),
             )
             return info(*self.workspace.create(p))
-        return info(*self.workspace.read(project_id))
+        p, sha = self.workspace.read(project_id)
+        return {
+            **info(p, sha),
+            "review": review_summary(self.workspace, project_id, sha),
+        }
 
     def requirements(self, project_id: Key) -> dict[str, Any]:
         p, sha = self.workspace.read(project_id)
@@ -263,7 +269,7 @@ class Panodraw:
 
             for cmd in commands:
                 if isinstance(cmd, Upsert):
-                    obj = RECORD_TYPES[cmd.table].model_validate_json(
+                    obj = TypeAdapter(RECORD_TYPES[cmd.table]).validate_json(
                         json_bytes(cmd.record)
                     )
                     tables[cmd.table][obj.id] = obj.model_dump(mode="json")
@@ -280,7 +286,12 @@ class Panodraw:
                             if row["id"] in tables[table]:
                                 raise ValueError(f"TEMPLATE_ID_COLLISION {row['id']}")
                             tables[table][row["id"]] = row
-            return info(*self.workspace.commit(p, sha, materialize()))
+            candidate = materialize()
+            if candidate["diagrams"]:
+                preview = Project.model_validate_json(json_bytes(candidate))
+                for view in ("TECHNICAL", "SIMPLE"):
+                    inspect_layout(make_scene(preview, view))
+            return info(*self.workspace.commit(p, sha, candidate))
 
     def connectivity(
         self, project_id: Key, start: Key | None = None, end: Key | None = None
@@ -495,5 +506,29 @@ class Panodraw:
             "profile_changed": old.profile != p.profile,
         }
 
+    def review(
+        self,
+        project_id: Key,
+        operation: Literal["status", "start", "submit", "decide"] = "status",
+        goal: ReviewGoal | None = None,
+        candidate: Candidate | None = None,
+        decision: Decision | None = None,
+        expected_state_sha256: Digest | None = None,
+    ) -> dict[str, Any]:
+        return review(
+            self.workspace,
+            project_id,
+            operation,
+            goal,
+            candidate,
+            decision,
+            expected_state_sha256,
+        )
+
     def verify(self, project_id: Key, build_id: Key) -> dict[str, Any]:
-        return verify(self.workspace, project_id, build_id)
+        result = verify(self.workspace, project_id, build_id)
+        _, current = self.workspace.read(project_id)
+        summary = review_summary(self.workspace, project_id, current)
+        if summary.get("manifest_sha256") not in (None, result["manifest_sha256"]):
+            summary = {**summary, "status": "DIFFERENT_REVIEW_MANIFEST"}
+        return {**result, "review": summary}
