@@ -1,24 +1,115 @@
 # Independent drawing review
 
-Use the same `review` actions over MCP and the CLI. Each project stores a local `review.json`. Model history and prior build directories remain immutable.
+Use the same `review` actions over MCP and the CLI. This is automated review of a local draft.
+The package verifies external receipts. It does not provide an issuer, run the reviewers, sign
+their output, grant engineering approval or authorize construction.
 
-| Operation | Inputs and result |
-|---|---|
-| `start` | An explicit goal ID and objective. Initial state is `AWAITING_CANDIDATE`. |
-| `submit` | The new build ID, exact verified manifest SHA-256, designer identity and latest `state_sha256`. The built model must be current. Status becomes `AWAITING_INDEPENDENT_REVIEW`. |
-| `decide` | An independent reviewer, exact manifest hash and the real PDF and DXF hashes from the pages opened in TECHNICAL. A RED must have an open blocking or major finding. |
-| `status` | Goal, open findings, prior rounds, next action and state hash. Project status and file verification also surface the active review. |
+## Workflow
+
+* `start` takes a new goal ID and objective. Only `all_sheets` coverage is supported.
+  Resume with `status`. Use the latest `state_sha256` as `expected_state_sha256` for
+  every mutation after the first start.
+* `submit` takes `candidate` containing `designer`, `build_id` and `manifest_sha256`.
+  Verify a current build first. A single active candidate receives a fresh 256-bit
+  nonce, a `challenge` and a `challenge_sha256`. A replacement for the same model
+  while pending is refused. A model edit makes the old candidate stale.
+* `decide` takes a `decision` for the exact manifest. A reviewer can raise an unsigned
+  `RED` with actual PDF and DXF references. This can only add or preserve blockers.
+  `ACCEPT` requires two separately attested invocations for one challenge.
+  One vote stays `PENDING`. Neither review status nor project status shows the
+  first reviewer's identity, checklist or vote.
+* `status` returns the goal, outstanding findings, challenge, validation summary and
+  next step. `project status` and `verify` also report the current review state.
+  Active acceptance is rechecked against the key, artifacts, signed receipts and
+  model. Missing trust, changed evidence or a failed check invalidates acceptance.
+  The only accepted state is `ACCEPTED_REVIEW_DRAFT` for that exact manifest.
+  Start a subsequent goal under a new ID, preserving the earlier goal.
+
+Each project stores its working record in `review-v2.json`. A v1 `review.json` is
+read-only and displays `LEGACY_UNVERIFIED`. Starting v2 explicitly with its state
+hash carries over outstanding findings and preserves the old file. Local JSON is
+not an append-only audit service. The launcher must maintain its own record of
+consumed challenges and runs, isolate workers from this state and reject rollback.
 
 ## Continue after a rejection
 
-1. Record each finding with a stable ID, the reviewed page, what is wrong and a concrete acceptance test.
-2. Read the open findings on resume. Change the source model or rendering engine. Build a newly named archive and verify it.
-3. Submit the current manifest and ask an independent reviewer to reopen the actual PDF and DXF. For a whole-project goal, set `coverage` to `all_sheets` to require evidence from every sheet in TECHNICAL. Include a retest for every resolved finding. Keep any remaining findings open and repeat.
-4. Treat the goal as accepted when its current manifest returns `ACCEPTED_REVIEW_DRAFT`. A change of model makes the earlier candidate stale. A fresh goal uses a distinct ID and the accepted state hash, and preserves the earlier review under `prior_goals`.
+1. Record each issue as a stable major or blocker ID, with its page evidence,
+   description and acceptance test. A `RED` keeps the goal open as `REQUIRES_REVISION`.
+2. Revise the source or renderer and verify a new build. An archive rename alone
+   cannot clear a finding. For wire routing, `geometry_required=true` requires
+   `wire_ids` on the reviewed DXF. A passing retest must show those wires on the
+   reopened sheet and a change to their actual segments and sheet geometry.
+   Moving a title block or changing another wire is insufficient.
+3. For symbol, text, title block, source or schedule issues set `geometry_required=false`.
+   These fixes may keep conductor routes unchanged. Describe the precise feature and
+   acceptance condition. The independent reviewers must check that correction on
+   the new package, including the referenced source or report where relevant.
+4. Both invocations must return a passing `retest` with the new opened evidence
+   for every outstanding ID. One reviewer cannot remove a finding. A further RED
+   preserves the entire list.
 
-Geometry findings cite plotted wire IDs. The retest must reopen the original profile on a sheet containing the same wire IDs, and the old sheet geometry must be absent from that profile. A title edit leaves that hash unchanged. The geometric guard is an input to an independent retest. It does not determine whether the changed drawing is correct. For a label-only finding, explicitly set `geometry_required` to false.
+## Integrating a trusted launcher
 
-The local identities are declarations supplied by the caller. The service rejects a matching designer and reviewer identity and checks the exact manifest and artifact hashes. The reviewer must personally inspect the files. This workflow has no authentication or engineering signing authority. Draft acceptance does not authorize manufacture, commissioning or standards conformity.
+Provision only the 32-byte Ed25519 **public** key as 64 lowercase hex characters
+through the system administrator. No tool argument, workspace file or environment
+variable can enroll an issuer. Without a pin, `PENDING` reports `TRUST_ROOT_UNAVAILABLE`.
+A pin alone cannot produce an approval.
+
+| Platform | Location | Local check |
+|---|---|---|
+| Windows | 64-bit `HKLM\SOFTWARE\PanodrawMCP\Review`, `Ed25519PublicKey` of type `REG_SZ` | The runtime account must be denied set-value, create-subkey, delete, change-permissions and take-ownership rights individually on this key and its immediate parent. Inconclusive probes fail closed. |
+| Linux | `/etc/panodraw-mcp/review.pub` | Root-owned regular file and root-owned parents, no symlinks or group/other write permission. |
+
+The administrator must protect the pin from **all** untrusted writers. Windows
+probes check the process token only. Run the MCP process without administrator
+privileges. Keep the signing service and private key out of the workspace,
+reviewers and MCP process. Tests use ephemeral keys and mock viewer data only.
+
+### Launcher responsibilities
+
+1. Bind the challenge to the real designer run and to the verified package.
+   Launch isolated `electrical` and `visual` workers on that same input. They may
+   share a machine, OS account and model. Assign different agent, invocation,
+   isolation, task and receipt IDs, independently from the designer. Keep each
+   worker blind to the other output, for example by supplying read-only copies
+   of the candidate artifacts and collecting both results before submission.
+   The launcher vouches for actual execution and independence. Display names
+   alone cannot establish this.
+2. Require actual PDF and DXF inspection on each TECHNICAL sheet. Render every
+   PDF page to a static opaque RGB or grayscale PNG at the declared 100–400 DPI.
+   Store it under `projects/<id>/review-evidence/<nonce>/<role>/sheet-0001.png`
+   with the corresponding four-digit page number. Include each page's PDF, DXF
+   and PNG SHA-256 in `opened`. The local verifier checks package readback, hashes,
+   PNG decoding, dimensions, nonblank pixels and distinct decoded pages per role.
+   It relies on the launcher to attest that the PNG came from that PDF page,
+   the files were actually viewed and the review covers the full sheet.
+3. Complete each entry in `challenge.required_checks[role]` with `result` and
+   `detail`. Source reconciliation, schedules, symbol identity, functional coverage,
+   routing, printed legibility and page composition must pass. The remaining topics
+   permit justified `NOT_APPLICABLE`. Any `FAIL` or `NOT_RUN` in a review checklist
+   prevents acceptance.
+4. Use the MCP input schema for `Decision` and `Invocation`. Bind the raw public key
+   hash, challenge hash, role, run identities, prompt digest, UTC start and finish,
+   viewer, DPI and observations in the attestation. Sign the bytes returned by
+   `panodraw_mcp.attestation.signed_message` using the external service. This is
+   canonical UTF-8 JSON with sorted keys, compact separators and a final LF.
+   The signed object contains `scope` = `panodraw.automated-review-draft/v2`,
+   `run` = the normalized attestation without `signature` and `output_sha256` =
+   SHA-256 of the normalized decision without `attestation`. Include schema defaults
+   and nulls. Supply the 64-byte signature in lowercase hex. Submit the two decisions
+   sequentially using the latest state hash and the unchanged challenge hash.
+
+### Validation limits
+
+The challenge binds the project, goal, prior state, design, model, build manifest,
+engine metadata, scene and full `validate all` report. The summary lists failed
+rules and unassessed scopes. Any failed rule, unresolved contact phase or incomplete
+power data, synthetic or absent sources, or missing continuity, file readback or
+document identity pass blocks acceptance. Reviewers must reconcile actual source
+documents independently. Declared manufacturer claims remain unverified in the
+engine. Other unassessed checks stay `NOT_RUN` even when automated review succeeds.
+`conformity` remains `NOT_ASSESSED`. Engineering approval and manufacturing release
+remain false.
 
 ## Composed sheets
 

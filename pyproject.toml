@@ -11,9 +11,11 @@ requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 dependencies = [
+  "cryptography>=46,<52",
   "ezdxf>=1.4,<2",
   "filelock>=3.20,<4",
   "mcp>=1.26,<2",
+  "pillow>=11,<14",
   "pydantic>=2.12,<3",
   "pypdf>=6,<7",
   "reportlab>=4.4,<5",

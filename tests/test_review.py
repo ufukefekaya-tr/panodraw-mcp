@@ -55,7 +55,10 @@ def test_review_survives_red_and_retests_the_exact_artifacts(active):
         )
 
     def opened_first(rendered):
-        return [evidence(rendered, "TECHNICAL")]
+        return [
+            evidence(rendered, "TECHNICAL", i)
+            for i in range(1, rendered["profiles"]["TECHNICAL"]["pages"] + 1)
+        ]
 
     sha = project["model_sha256"]
     baseline, base_manifest = build("baseline", sha)
@@ -150,7 +153,7 @@ def test_review_survives_red_and_retests_the_exact_artifacts(active):
     with pytest.raises(ValueError, match="REVIEW_HAS_OPEN_FINDINGS"):
         decide(candidate, new_manifest, opened, "ACCEPT", retests=retests[:1])
     still_red = decide(candidate, new_manifest, opened, "RED", retests=retests[:1])
-    assert list(still_red["open_findings"]) == ["geometry"]
+    assert sorted(still_red["open_findings"]) == ["geometry", "label"]
     assert still_red["status"] == "REQUIRES_REVISION"
 
 
@@ -208,21 +211,14 @@ def test_whole_package_review_requires_every_sheet_before_starting_another_goal(
         for view, profile in build["profiles"].items()
         for page in range(1, profile["pages"] + 1)
     ]
-    accepted = call(
-        "review",
-        operation="decide",
-        expected_state_sha256=state["state_sha256"],
-        decision=decision,
-    )
-    assert accepted["status"] == "ACCEPTED_REVIEW_DRAFT"
-    followup = call(
-        "review",
-        operation="start",
-        expected_state_sha256=accepted["state_sha256"],
-        goal={"id": "followup", "objective": "New scope"},
-    )
-    assert followup["status"] == "AWAITING_CANDIDATE"
-    assert followup["prior_goals"][0]["rounds"][0]["decision"]["verdict"] == "ACCEPT"
+    with pytest.raises(ValueError, match="REVIEW_ATTESTATION_REQUIRED"):
+        call(
+            "review",
+            operation="decide",
+            expected_state_sha256=state["state_sha256"],
+            decision=decision,
+        )
+    assert call("review")["status"] == "PENDING"
 
 
 def test_wiring_rows_cannot_pass_functional_control_gate(active):

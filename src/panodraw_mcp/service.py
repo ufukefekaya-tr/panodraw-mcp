@@ -26,7 +26,6 @@ from .engineering import (
     motor_current,
     motor_feeder,
     reachable,
-    rollup,
 )
 from .integrity import number_key, require_integrity
 from .model import (
@@ -44,6 +43,7 @@ from .output import VIEWS, build, inspect_layout, list_rows, verify
 from .review import Candidate, Decision, ReviewGoal, review, review_summary
 from .scene import make_scene
 from .store import Workspace, json_bytes
+from .validation import validation_report
 
 Table = Literal[
     "sources",
@@ -424,24 +424,7 @@ class Panodraw:
                 if scope == "iec"
                 else "BUILD_REVISION_MISMATCH"
             )
-        report = check(p, scope, readback)
-        if scope in {"all", "iec"}:
-            from .iec import assess
-
-            standards = assess(p, readback)
-            if scope == "iec":
-                report = standards
-            else:
-                report["rules"].extend(standards["rules"])
-                report["status"] = rollup(report["rules"])
-                report["conformity"] = standards["conformity"]
-        if readback:
-            report.update(
-                build_id=build_id, manifest_sha256=readback["manifest_sha256"]
-            )
-        if scope in {"all", "drawing"}:
-            report["artifact_verified"] = readback is not None
-        return {**report, "model_sha256": sha}
+        return validation_report(p, sha, scope, readback)
 
     def drawing(
         self,

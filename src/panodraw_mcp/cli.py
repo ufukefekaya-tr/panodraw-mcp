@@ -28,7 +28,7 @@ TOOLS = {
     "drawing": "Plan TECHNICAL sheets or build a TECHNICAL-only review package in a new directory.",
     "reports": "Read a paginated schedule from the current model.",
     "revision": "Read revision history, compare or restore as a new revision.",
-    "review": "Track a goal, independent manifest review, RED findings and retests.",
+    "review": "Track a draft goal, two attested independent reviews, RED findings and retests.",
     "verify": "Read the archived PDF and DXF and verify them against the revision.",
 }
 
