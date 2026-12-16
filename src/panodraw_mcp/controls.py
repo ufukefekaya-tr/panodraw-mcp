@@ -10,6 +10,7 @@ from .model import (
     RelayDiagram,
     SupplyDiagram,
 )
+from .symbols import across
 
 
 def text(c, tr, en):
@@ -20,19 +21,29 @@ def mark_function(c, left, right, role):
     c.relations.append((c.point(left), c.point(right), role))
 
 
-def coil_shape(c, d, top, bottom, x, role):
-    c.box(d, role, x - 5, bottom + 6, x + 5, top - 6)
-    c.shape(d, role, (x, top), (x, top - 6))
-    c.shape(d, role, (x, bottom + 6), (x, bottom))
+def component(c, symbol, d, role, a, b, *, path=None):
+    c.page.shapes.append(across(symbol, c.point(a), c.point(b), path or d.id, role))
+
+
+def potential_label(c, a, b):
+    (wire,) = c.by_ends[frozenset((a, b))]
+    net = c.get("nets", wire.net)
+    potential = c.get("potentials", net.potential)
+    if potential.voltage_v is None:
+        return potential.label
+    polarity = "+" if potential.role == "positive" and potential.voltage_v else ""
+    current = f" {potential.current_type.upper()}" if potential.current_type else ""
+    return f"{polarity}{potential.voltage_v:g} V{current}"
 
 
 def vertical_terminal(c, key, x, y):
     terminal = c.get("terminals", key)
     a, b = terminal.inner, terminal.outer
-    c.port(a, (x, y + 2.5))
-    c.port(b, (x, y - 2.5))
+    c.port(a, (x, y + 2.5), mark=False)
+    c.port(b, (x, y - 2.5), mark=False)
     c.lines((x, y + 2.5), (x, y - 2.5), kind="terminal", identity=key, start=a, end=b)
     c.terminals.add(key)
+    c.circle(terminal, "terminal", x, y, 1.25)
     c.label(
         (x + 2.5, y - 1),
         f"{c.get('strips', terminal.strip).tag}:{terminal.position}",
@@ -107,7 +118,10 @@ def relay(c, r, channel, x, previous):
     c.port(coil_out, (a, 193))
     c.port(coil_in, (a, 171))
     c.paths.add(coil.id)
-    coil_shape(c, d, 193, 171, a, "coil")
+    top, bottom = (a, 193), (a, 171)
+    if coil_out != coil.a:
+        top, bottom = bottom, top
+    component(c, c.symbols.path(coil), d, "coil", top, bottom, path=coil.id)
     c.label((a + 8, 181), d.tag, 19, size=3)
     c.label((a + 3, 191), c.get("ports", coil_out).label, 13)
     c.label((a + 3, 173), c.get("ports", coil_in).label, 13)
@@ -136,9 +150,14 @@ def relay(c, r, channel, x, previous):
     c.label((b + 3, 132), c.get("ports", switched).label, 9)
     if r.unused_contact:
         c.open_port(r.unused_contact, (b - 10, 132), (b - 17, 131))
-        c.shape(d, "changeover_arm", (b, 151), (b - 10, 132.75))
+        c.shape(d, "changeover_arm", (b, 151), (b - 10, 132))
     else:
-        c.shape(d, "normally_open", (b, 151), (b - 8, 133))
+        top, bottom = (b, 151), (b, 132)
+        if common != contact.a:
+            top, bottom = bottom, top
+        component(
+            c, c.symbols.path(contact), d, "normally_open", top, bottom, path=contact.id
+        )
     c.label((b - 29, 141), d.tag, 18, size=3)
     mark_function(c, (a, 182), (b, 142), "R")
 
@@ -160,25 +179,13 @@ def relay(c, r, channel, x, previous):
     c.port(load_out, (ret, 71))
     lead(c, outer, load_in, b, 93)
     lead(c, rout, load_out, ret, 93)
-    mid = (b + ret) / 2
     if r.load_kind == "solenoid":
-        c.box(load, "solenoid", mid - 7, 66, mid + 7, 76)
-        c.shape(load, "solenoid_actuator", (mid - 7, 66), (mid + 7, 76))
-        radius = 7
+        symbol = "solenoid"
         role = text(c, "Valf bobini", "Solenoid")
     else:
-        radius = 6
-        c.circle(load, "indicator", mid, 71, radius)
-        for sign in (-1, 1):
-            c.shape(
-                load,
-                "indicator",
-                (mid - 4.24, 71 + sign * 4.24),
-                (mid + 4.24, 71 - sign * 4.24),
-            )
+        symbol = "indicator"
         role = text(c, "İkaz lambası", "Indicator")
-    c.shape(load, "load_lead", (b, 71), (mid - radius, 71))
-    c.shape(load, "load_lead", (mid + radius, 71), (ret, 71))
+    component(c, c.symbols.definitions[symbol], load, symbol, (b, 71), (ret, 71))
     c.label((b - 5, 55), f"{load.tag}   {role}", 53, size=3.15)
     return common, (b, 151)
 
@@ -207,6 +214,7 @@ def field(c, branch, channel, x):
         raise ValueError(f"FIELD_DIAGRAM_SUPPLY_COUNT {d.id}")
     c.port(branch.signal, (signal, 105))
     lead(c, outside, branch.signal, signal, 133)
+    supply_labels = {}
     for supply, pin in ((branch.supply, x + 10), (branch.return_supply, x + 39)):
         if supply is None:
             continue
@@ -215,11 +223,15 @@ def field(c, branch, channel, x):
         lead(c, supply.feed, inner, pin, 180)
         c.port(supply.port, (pin, 105))
         lead(c, outer, supply.port, pin, 133)
+        supply_labels[pin] = potential_label(c, outer, supply.port)
     c.box(d, "field_sensor" if sensor else "field_control", x + 3, 71, x + 79, 105)
-    c.label((x + 6, 98), "+24 V", 22)
-    if sensor:
-        c.label((x + 36, 98), "0 V", 18)
-    c.label((signal - 4, 98), "OUT" if sensor else text(c, "Sinyal", "Signal"), 16)
+    for pin, label_value in supply_labels.items():
+        c.label((pin + (-4 if sensor else 2), 98), label_value, 25)
+    c.label(
+        (signal + (-4 if sensor else 1), 98),
+        "OUT" if sensor else text(c, "Sinyal", "Signal"),
+        16,
+    )
     label = {
         "pnp_no": "PNP NO",
         "pulse_sensor": text(c, "Metraj darbesi", "Meter pulse"),
@@ -245,11 +257,48 @@ def field(c, branch, channel, x):
             (x + 51, 78),
         )
     elif not sensor:
-        c.box(d, "manual_actuator", x + 29, 89, x + 49, 93)
-        for level in range(86, 75, -4):
-            c.shape(d, "manual_actuator", (x + 39, level), (x + 39, level - 2))
-        c.label(
-            (x + 6, 53), text(c, "Kontak tipi belirsiz", "Contact state unknown"), 80
+        ends = {branch.supply.port, branch.signal}
+        contacts = [
+            path
+            for path in c.tables["device_paths"].values()
+            if {path.a, path.b} == ends
+            and path.kind in {"normally_open", "normally_closed"}
+        ]
+        stop = branch.device_kind == "stop_contact"
+        if contacts:
+            (contact,) = contacts
+            c.paths.add(contact.id)
+            bound = c.symbols.bindings.get(("path", contact.id))
+            state = "nc" if contact.kind == "normally_closed" else "no"
+            normal = {
+                (True, "nc"): "emergency-stop",
+                (True, "no"): "emergency-no",
+                (False, "nc"): "pushbutton-nc",
+                (False, "no"): "pushbutton",
+            }[stop, state]
+            graphic = c.symbols.definitions[bound.symbol if bound else normal]
+        else:
+            graphic = c.symbols.definitions[
+                "emergency-unresolved" if stop else "pushbutton-unresolved"
+            ]
+            c.label(
+                (x + 6, 53),
+                text(c, "Kontak tipi belirsiz", "Contact state unknown"),
+                80,
+            )
+        c.shape(d, "control_lead", (x + 10, 105), (x + 10, 83), (x + 27, 83))
+        c.shape(d, "control_lead", (signal, 105), (signal, 83), (x + 50, 83))
+        first, second = (x + 27, 83), (x + 50, 83)
+        if contacts and contacts[0].a != branch.supply.port:
+            first, second = second, first
+        component(
+            c,
+            graphic,
+            d,
+            "manual_control",
+            first,
+            second,
+            path=contacts[0].id if contacts else None,
         )
 
 
@@ -262,11 +311,6 @@ def paired(c, diagram, top):
         c.label((314, top - 12), diagram.rating, 91)
     if diagram.right_kind == "resistor":
         c.control_symbols.add(right.id)
-    c.box(left, "paired_device", 30, top - 90, 121, top - 19)
-    if diagram.right_kind == "resistor":
-        coil_shape(c, right, top - 35, top - 73, 351, "braking_resistor")
-    else:
-        c.box(right, "paired_device", 306, top - 90, 394, top - 19)
     for i, y in enumerate((top - 35, top - 73)):
         a, b = diagram.left_ports[i], diagram.right_ports[i]
         c.port(a, (121, y), (86, y + 5))
@@ -281,6 +325,20 @@ def paired(c, diagram, top):
             c.wire(outer, b, caption=(253, y + 4), width=74)
         else:
             c.wire(a, b, caption=(162, y + 4))
+    if not c.device_selection(left, "paired_device"):
+        c.box(left, "paired_device", 30, top - 90, 121, top - 19)
+    if not c.device_selection(right, "paired_device"):
+        if diagram.right_kind == "resistor":
+            component(
+                c,
+                c.symbols.definitions["braking-resistor"],
+                right,
+                "braking_resistor",
+                (351, top - 35),
+                (351, top - 73),
+            )
+        else:
+            c.box(right, "paired_device", 306, top - 90, 394, top - 19)
 
 
 def distribution(c, diagram, top):

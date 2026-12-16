@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from math import isclose
 from unicodedata import normalize
 
 from .model import Potential, Project, index
 from .project_codec import ImportedFacts, ProjectV2
+from .symbols import Symbols
 
 
 def number_key(value: str) -> str:
@@ -44,10 +46,28 @@ def manufacturer_claims(p: Project):
 _PLACEHOLDER = re.compile(
     r"(?<![^\W_])(?:\?|tbd|tbc|pin\s*\?|cn\s*\?|unknown|unverified|n/a)(?![^\W_])"
 )
+_VOLTAGE_CAPTION = re.compile(r"\s*([+-]?\s*\d+(?:[.,]\d+)?)\s*V\s*(AC|DC)?\s*", re.I)
 
 
 def _placeholder(value: str) -> bool:
     return bool(_PLACEHOLDER.search(normalize("NFKC", value).casefold()))
+
+
+def _voltage_caption_conflict(caption, potential):
+    if caption is None:
+        return False
+    match = _VOLTAGE_CAPTION.fullmatch(caption)
+    if match is None:
+        return False
+    value, current = match.groups()
+    magnitude = abs(float(value.replace(" ", "").replace(",", ".")))
+    return (
+        potential.voltage_v is not None
+        and not isclose(potential.voltage_v, magnitude)
+        or current is not None
+        and potential.current_type is not None
+        and current.casefold() != potential.current_type
+    )
 
 
 def _declarations(p: ProjectV2, issues, ports, sources):
@@ -122,8 +142,20 @@ def integrity_issues(p: Project, *, include_unresolved=False) -> dict[str, list[
     ports = index(p, "ports")
     potentials = index(p, "potentials")
     net_potential = {n.id: potentials[n.potential] for n in p.nets}
+    for potential in potentials.values():
+        if _voltage_caption_conflict(potential.label, potential):
+            issues["VOLTAGE_CAPTION_CONFLICT"].add(f"potentials/{potential.id}")
+    for net in p.nets:
+        if _voltage_caption_conflict(net.label, net_potential[net.id]):
+            issues["VOLTAGE_CAPTION_CONFLICT"].add(f"nets/{net.id}")
     if isinstance(p, ProjectV2):
         _declarations(p, issues, ports, sources)
+        if p.symbols is not None:
+            try:
+                Symbols(p).validate()
+            except ValueError as e:
+                code, _, subject = str(e).partition(" ")
+                issues[code].add(subject or p.id)
 
     for src in p.sources:
         if src.kind == "manufacturer" and (

@@ -1,0 +1,1107 @@
+{
+  "schema_version": "panodraw.symbols/v1",
+  "id": "panodraw-core",
+  "release": "1.0.0",
+  "author": "Panodraw contributors",
+  "license": "Apache-2.0",
+  "reference": "IEC 60617 scope; original normalized draft artwork, see docs/technical-symbols.md",
+  "symbols": [
+    {
+      "id": "main-switch",
+      "family": "main-switch",
+      "title": "Manually operated main switch",
+      "device_kinds": [],
+      "path_kinds": [
+        "normally_open"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://download.se.com/files?p_Doc_Ref=LVPED211021EN"
+      ],
+      "operator": [
+        {
+          "kind": "line",
+          "a": [
+            -0.48,
+            0.88
+          ],
+          "b": [
+            -0.48,
+            3.6
+          ],
+          "pen": "mechanical"
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              -1.6,
+              3.6
+            ],
+            [
+              0.64,
+              3.6
+            ],
+            [
+              0.64,
+              4.4
+            ],
+            [
+              -1.6,
+              4.4
+            ]
+          ],
+          "closed": true
+        }
+      ],
+      "shared_operator": true,
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"line","a":[-2.4,0],"b":[2.08,2.04]},
+        {"kind":"circle","center":[-2.4,0],"radius":0.304},
+        {"kind":"circle","center":[2.4,0],"radius":0.304},
+        {"kind":"line","a":[2.4,-0.84],"b":[2.4,0.84]}
+      ]
+    },
+    {
+      "id": "rotary-disconnector",
+      "family": "rotary-disconnector",
+      "title": "Rotary disconnector",
+      "device_kinds": [],
+      "path_kinds": [
+        "normally_open"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://download.se.com/files?p_Doc_Ref=LVPED211021EN",
+        "https://help.autodesk.com/cloudhelp/2022/ENU/AutoCAD-Electrical/files/GUID-3598E18D-9F8A-48CE-83D0-4CEBA0AE869C.htm"
+      ],
+      "operator": [
+        {
+          "kind": "line",
+          "a": [
+            0,
+            0.9
+          ],
+          "b": [
+            0,
+            3
+          ],
+          "pen": "mechanical"
+        },
+        {
+          "kind": "circle",
+          "center": [
+            0,
+            3.65
+          ],
+          "radius": 0.64
+        },
+        {
+          "kind": "line",
+          "a": [
+            0,
+            3.65
+          ],
+          "b": [
+            0.56,
+            3.92
+          ]
+        },
+        {
+          "kind": "arc",
+          "center": [
+            0,
+            3.65
+          ],
+          "radius": 1.55,
+          "start": 195,
+          "sweep": 225
+        },
+        {
+          "kind": "polyline",
+          "points": [
+            [
+              0.72,
+              5.17
+            ],
+            [
+              0.775,
+              4.992
+            ],
+            [
+              1.55,
+              4.93
+            ]
+          ],
+          "closed": false
+        }
+      ],
+      "shared_operator": true,
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"line","a":[-2.4,0],"b":[2.08,2.04]},
+        {"kind":"circle","center":[-2.4,0],"radius":0.304},
+        {"kind":"circle","center":[2.4,0],"radius":0.304},
+        {"kind":"line","a":[2.4,-0.84],"b":[2.4,0.84]}
+      ]
+    },
+    {
+      "id": "switch-disconnector",
+      "family": "switch-disconnector",
+      "title": "Switch-disconnector",
+      "device_kinds": [],
+      "path_kinds": [
+        "normally_open"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://download.se.com/files?p_Doc_Ref=LVPED211021EN"
+      ],
+      "shared_operator": true,
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"line","a":[-2.4,0],"b":[2.08,2.04]},
+        {"kind":"circle","center":[-2.4,0],"radius":0.304},
+        {"kind":"circle","center":[2.4,0],"radius":0.304},
+        {"kind":"line","a":[2.4,-0.84],"b":[2.4,0.84]}
+      ]
+    },
+    {
+      "id": "circuit-breaker",
+      "family": "circuit-breaker",
+      "title": "Automatic circuit breaker",
+      "device_kinds": [],
+      "path_kinds": [
+        "breaker"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://download.se.com/files?p_Doc_Ref=LVPED211021EN"
+      ],
+      "shared_operator": true,
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[1.84,-0.56],"b":[2.96,0.56]},
+        {"kind":"line","a":[1.84,0.56],"b":[2.96,-0.56]},
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"line","a":[-2.4,0],"b":[2.08,2.04]},
+        {"kind":"circle","center":[-2.4,0],"radius":0.304},
+        {"kind":"circle","center":[2.4,0],"radius":0.304}
+      ]
+    },
+    {
+      "id": "fuse",
+      "family": "fuse",
+      "title": "Fuse cartridge",
+      "device_kinds": [],
+      "path_kinds": [
+        "breaker"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://download.se.com/files?p_Doc_Ref=LVPED211021EN"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"polyline","points":[[-2.4,-0.8],[2.4,-0.8],[2.4,0.8],[-2.4,0.8]],"closed":true},
+        {"kind":"line","a":[-2.4,0],"b":[2.4,0]}
+      ]
+    },
+    {
+      "id": "motor-protection",
+      "family": "motor-protection",
+      "title": "Thermal magnetic motor protection switch",
+      "device_kinds": [],
+      "path_kinds": [
+        "breaker"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://cache.industry.siemens.com/dl/files/175/38695175/att_62258/v1/461258010000_RS-AD_007_201410240923355578.pdf#page=13"
+      ],
+      "shared_operator": true,
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[1.84,-0.56],"b":[2.96,0.56]},
+        {"kind":"line","a":[1.84,0.56],"b":[2.96,-0.56]},
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"line","a":[-2.4,0],"b":[2.08,2.04]},
+        {"kind":"circle","center":[-2.4,0],"radius":0.304},
+        {"kind":"circle","center":[2.4,0],"radius":0.304},
+        {"kind":"polyline","points":[[-1.36,-2],[1.36,-2],[1.36,-0.8],[-1.36,-0.8]],"closed":true},
+        {"kind":"line","a":[0,-0.8],"b":[0,0.72],"pen":"mechanical"},
+        {"kind":"arc","center":[-0.512,-1.4],"radius":0.28,"start":0,"sweep":170}
+      ]
+    },
+    {
+      "id": "thermal-overload",
+      "family": "thermal-overload",
+      "title": "Thermal overload relay",
+      "device_kinds": [],
+      "path_kinds": [
+        "breaker"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://cache.industry.siemens.com/dl/files/175/38695175/att_62258/v1/461258010000_RS-AD_007_201410240923355578.pdf#page=13"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"polyline","points":[[-2.4,-1.2],[2.4,-1.2],[2.4,1.2],[-2.4,1.2]],"closed":true},
+        {"kind":"polyline","points":[[-2.4,0],[-1.44,0],[-1.44,0.64],[1.44,0.64],[1.44,-0.64],[2,-0.64],[2,0],[2.4,0]],"closed":false}
+      ]
+    },
+    {
+      "id": "contactor",
+      "family": "contactor",
+      "title": "Contactor main contact",
+      "device_kinds": [],
+      "path_kinds": [
+        "normally_open"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://download.se.com/files?p_File_Name=CPTG011_EN+%28web%29.pdf#page=2"
+      ],
+      "shared_operator": true,
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"line","a":[-2.4,0],"b":[2.08,2.04]},
+        {"kind":"circle","center":[-2.4,0],"radius":0.304},
+        {"kind":"circle","center":[2.4,0],"radius":0.304},
+        {"kind":"polyline","points":[[-0.64,0.892],[-1.2,1.8],[-0.72,2.28]],"closed":false},
+        {"kind":"line","a":[0.88,1.48],"b":[0.88,-2.24],"pen":"mechanical"},
+        {"kind":"line","a":[0.36,-2.24],"b":[1.4,-2.24]}
+      ]
+    },
+    {
+      "id": "relay-coil",
+      "family": "relay-coil",
+      "title": "Relay coil",
+      "device_kinds": [],
+      "path_kinds": [
+        "coil"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://download.se.com/files?p_File_Name=CPTG011_EN+%28web%29.pdf#page=2"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"polyline","points":[[-2.4,-1.32],[2.4,-1.32],[2.4,1.32],[-2.4,1.32]],"closed":true}
+      ]
+    },
+    {
+      "id": "no-contact",
+      "family": "contact",
+      "title": "Normally open contact",
+      "device_kinds": [],
+      "path_kinds": [
+        "normally_open"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"line","a":[-2.4,0],"b":[2.08,2.04]},
+        {"kind":"circle","center":[-2.4,0],"radius":0.304},
+        {"kind":"circle","center":[2.4,0],"radius":0.304}
+      ]
+    },
+    {
+      "id": "nc-contact",
+      "family": "contact",
+      "title": "Normally closed contact",
+      "device_kinds": [],
+      "path_kinds": [
+        "normally_closed"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"line","a":[-2.4,0],"b":[2.28,0.128]},
+        {"kind":"polyline","points":[[2.4,0],[2.4,0.84],[1.88,0.84]],"closed":false},
+        {"kind":"circle","center":[-2.4,0],"radius":0.304}
+      ]
+    },
+    {
+      "id": "changeover",
+      "family": "contact",
+      "title": "Changeover contact",
+      "device_kinds": [
+        "relay",
+        "contactor"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-5,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[5,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"nc","at":[5,3],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-5,0],"b":[-3,0]},
+        {"kind":"line","a":[3,0],"b":[5,0]},
+        {"kind":"circle","center":[-3,0],"radius":0.34},
+        {"kind":"circle","center":[3,0],"radius":0.34},
+        {"kind":"circle","center":[3,3],"radius":0.34},
+        {"kind":"line","a":[-3,0],"b":[2.7,2.83]},
+        {"kind":"line","a":[3,3],"b":[5,3]}
+      ]
+    },
+    {
+      "id": "timer-relay",
+      "family": "timer-relay",
+      "title": "Time relay coil",
+      "device_kinds": [],
+      "path_kinds": [
+        "coil"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"polyline","points":[[-2.4,-1.32],[2.4,-1.32],[2.4,1.32],[-2.4,1.32]],"closed":true},
+        {"kind":"circle","center":[0,0],"radius":0.88},
+        {"kind":"polyline","points":[[0,0.6],[0,0],[0.52,-0.32]],"closed":false}
+      ]
+    },
+    {
+      "id": "motor",
+      "family": "motor",
+      "title": "Three-phase motor",
+      "device_kinds": [
+        "motor"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"line","at":[-6.5,0],"roles":["line","positive","return","pe"]}],
+      "geometry": [
+        {"kind":"line","a":[-6.5,0],"b":[-4.1,0]},
+        {"kind":"circle","center":[0,0],"radius":4.1},
+        {"kind":"polyline","points":[[-1.55,-1.3],[-1.55,1.35],[0,-0.3],[1.55,1.35],[1.55,-1.3]],"closed":false},
+        {"kind":"polyline","points":[[-1.2,-2.2],[-0.6,-1.95],[0.05,-2.2],[0.7,-2.45],[1.3,-2.2]],"closed":false}
+      ]
+    },
+    {
+      "id": "vfd",
+      "family": "vfd",
+      "title": "Frequency converter",
+      "device_kinds": [
+        "drive"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://www.ia.omron.com/support/guide/9/introduction.html"
+      ],
+      "pins": [],
+      "geometry": [
+        {"kind":"polyline","points":[[-4.9,-4],[4.9,-4],[4.9,4],[-4.9,4]],"closed":true},
+        {"kind":"line","a":[-4.55,-3.65],"b":[4.45,3.65]},
+        {"kind":"polyline","points":[[-3.85,1.45],[-3.3,2.05],[-2.75,1.45],[-2.2,0.85],[-1.65,1.45]],"closed":false},
+        {"kind":"polyline","points":[[-0.7,-2.15],[-0.3,-1.6],[0.1,-2.15],[0.5,-2.7],[0.9,-2.15],[1.3,-1.6],[1.7,-2.15],[2.1,-2.7],[2.5,-2.15]],"closed":false},
+        {"kind":"line","a":[0.85,-3.15],"b":[2.82,-1.17]},
+        {"kind":"polyline","points":[[1.92,-1.39],[2.82,-1.17],[2.57,-2.01]],"closed":false},
+        {"kind":"polyline","points":[[3.55,-0.45],[3.55,1.05],[3.82,1.43],[4.25,1.43]],"closed":false},
+        {"kind":"line","a":[3.15,0.5],"b":[4.1,0.5]}
+      ]
+    },
+    {
+      "id": "servo",
+      "family": "servo",
+      "title": "Servo drive",
+      "device_kinds": [
+        "drive"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://www.ia.omron.com/support/guide/14/introduction.html"
+      ],
+      "pins": [],
+      "geometry": [
+        {"kind":"polyline","points":[[-5,-3.8],[3,-3.8],[3,3.8],[-5,3.8]],"closed":true},
+        {"kind":"line","a":[-5,1.7],"b":[3,1.7]},
+        {"kind":"line","a":[-4,0],"b":[1.9,0]},
+        {"kind":"polyline","points":[[1.2,-0.55],[1.9,0],[1.2,0.55]],"closed":false},
+        {"kind":"line","a":[3,2.4],"b":[5,2.4]},
+        {"kind":"circle","center":[7.2,2.4],"radius":2.2},
+        {"kind":"polyline","points":[[6.2,1.6],[6.2,3.2],[7.2,2.1],[8.2,3.2],[8.2,1.6]],"closed":false},
+        {"kind":"line","a":[7.2,0.2],"b":[7.2,-1.3],"pen":"mechanical"},
+        {"kind":"polyline","points":[[6.2,-3.25],[8.2,-3.25],[8.2,-1.3],[6.2,-1.3]],"closed":true},
+        {"kind":"line","a":[6.2,-2.28],"b":[3,-2.28]},
+        {"kind":"polyline","points":[[4,-2.78],[3,-2.28],[4,-1.78]],"closed":false}
+      ]
+    },
+    {
+      "id": "transformer",
+      "family": "transformer",
+      "title": "Two-winding transformer",
+      "device_kinds": [
+        "supply",
+        "custom"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"p1","at":[-5,3],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"p2","at":[-5,-3],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"s1","at":[5,3],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"s2","at":[5,-3],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-5,3],"b":[-2.15,3]},
+        {"kind":"line","a":[-5,-3],"b":[-2.15,-3]},
+        {"kind":"line","a":[2.15,3],"b":[5,3]},
+        {"kind":"line","a":[2.15,-3],"b":[5,-3]},
+        {"kind":"line","a":[-0.52,3],"b":[-0.52,-3]},
+        {"kind":"line","a":[0.52,3],"b":[0.52,-3]},
+        {"kind":"arc","center":[-2.15,2.25],"radius":0.75,"start":270,"sweep":180},
+        {"kind":"arc","center":[2.15,2.25],"radius":0.75,"start":90,"sweep":180},
+        {"kind":"arc","center":[-2.15,0.75],"radius":0.75,"start":270,"sweep":180},
+        {"kind":"arc","center":[2.15,0.75],"radius":0.75,"start":90,"sweep":180},
+        {"kind":"arc","center":[-2.15,-0.75],"radius":0.75,"start":270,"sweep":180},
+        {"kind":"arc","center":[2.15,-0.75],"radius":0.75,"start":90,"sweep":180},
+        {"kind":"arc","center":[-2.15,-2.25],"radius":0.75,"start":270,"sweep":180},
+        {"kind":"arc","center":[2.15,-2.25],"radius":0.75,"start":90,"sweep":180}
+      ]
+    },
+    {
+      "id": "dc-supply",
+      "family": "dc-supply",
+      "title": "AC to DC supply",
+      "device_kinds": [
+        "supply"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [],
+      "geometry": [
+        {"kind":"polyline","points":[[-5,-3.65],[5,-3.65],[5,3.65],[-5,3.65]],"closed":true},
+        {"kind":"line","a":[-4,-3.65],"b":[4,3.65]},
+        {"kind":"polyline","points":[[-3.85,1],[-3.2,1.55],[-2.55,1],[-1.9,0.45],[-1.25,1]],"closed":false},
+        {"kind":"line","a":[1.2,-0.65],"b":[3.65,-0.65]},
+        {"kind":"line","a":[1.2,-1.6],"b":[3.65,-1.6],"pen":"mechanical"}
+      ]
+    },
+    {
+      "id": "plc-io",
+      "family": "plc-io",
+      "title": "PLC input and output module",
+      "device_kinds": [
+        "plc"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"io1","at":[-3.3,-5],"roles":["signal"]},{"id":"io2","at":[0,-5],"roles":["signal"]},{"id":"io3","at":[3.3,-5],"roles":["signal"]}],
+      "geometry": [
+        {"kind":"polyline","points":[[-5,-3.7],[5,-3.7],[5,3.7],[-5,3.7]],"closed":true},
+        {"kind":"line","a":[-5,1.7],"b":[5,1.7]},
+        {"kind":"line","a":[-1.67,-3.7],"b":[-1.67,1.7]},
+        {"kind":"line","a":[1.67,-3.7],"b":[1.67,1.7]},
+        {"kind":"line","a":[-3.3,-3.7],"b":[-3.3,-5]},
+        {"kind":"line","a":[0,-3.7],"b":[0,-5]},
+        {"kind":"line","a":[3.3,-3.7],"b":[3.3,-5]},
+        {"kind":"polyline","points":[[-1.25,-0.58],[1.25,-0.58],[1.25,0.98],[-1.25,0.98]],"closed":true},
+        {"kind":"line","a":[-3.3,-1.75],"b":[-1.67,-1.75]},
+        {"kind":"polyline","points":[[-2.1,-2.12],[-1.67,-1.75],[-2.1,-1.38]],"closed":false},
+        {"kind":"line","a":[1.67,-1.75],"b":[3.3,-1.75]},
+        {"kind":"polyline","points":[[2.9,-2.12],[3.3,-1.75],[2.9,-1.38]],"closed":false},
+        {"kind":"line","a":[-3.3,-2.35],"b":[-3.3,-3.7]},
+        {"kind":"line","a":[3.3,-2.35],"b":[3.3,-3.7]}
+      ]
+    },
+    {
+      "id": "sensor",
+      "family": "sensor",
+      "title": "Electronic field sensor",
+      "device_kinds": [
+        "sensor"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://www.festo.com/ie/en/c/products/sensors/inductive-proximity-switches-id_pim129"
+      ],
+      "pins": [{"id":"positive","at":[-3.25,4.8],"roles":["positive"]},{"id":"return","at":[0,4.8],"roles":["return"]},{"id":"signal","at":[3.25,4.8],"roles":["signal"]}],
+      "geometry": [
+        {"kind":"polyline","points":[[-5,-3.1],[5,-3.1],[5,3.1],[-5,3.1]],"closed":true},
+        {"kind":"line","a":[-3.25,3.1],"b":[-3.25,4.8]},
+        {"kind":"line","a":[0,3.1],"b":[0,4.8]},
+        {"kind":"line","a":[3.25,3.1],"b":[3.25,4.8]},
+        {"kind":"polyline","points":[[-2.7,-0.15],[0,1.95],[2.7,-0.15],[0,-2.25]],"closed":true},
+        {"kind":"line","a":[-3.1,-3.6],"b":[3.1,-3.6]},
+        {"kind":"line","a":[-2.1,-4.45],"b":[2.1,-4.45],"pen":"mechanical"}
+      ]
+    },
+    {
+      "id": "pushbutton",
+      "family": "button",
+      "title": "Pushbutton with NO contact",
+      "device_kinds": [],
+      "path_kinds": [
+        "normally_open"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"line","a":[-2.4,0],"b":[2.08,2.04]},
+        {"kind":"circle","center":[-2.4,0],"radius":0.304},
+        {"kind":"circle","center":[2.4,0],"radius":0.304},
+        {"kind":"line","a":[0,1.08],"b":[0,2.4],"pen":"mechanical"},
+        {"kind":"line","a":[0,2.4],"b":[0,4]},
+        {"kind":"line","a":[-1.32,4],"b":[1.32,4]}
+      ]
+    },
+    {
+      "id": "emergency-stop",
+      "family": "button",
+      "title": "Mushroom emergency stop with NC contact",
+      "device_kinds": [],
+      "path_kinds": [
+        "normally_closed"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"line","a":[-2.4,0],"b":[2.28,0.128]},
+        {"kind":"polyline","points":[[2.4,0],[2.4,0.84],[1.88,0.84]],"closed":false},
+        {"kind":"circle","center":[-2.4,0],"radius":0.304},
+        {"kind":"line","a":[0,0.08],"b":[0,2.4],"pen":"mechanical"},
+        {"kind":"line","a":[0,2.4],"b":[0,4]},
+        {"kind":"line","a":[-1.8,4],"b":[1.8,4]},
+        {"kind":"arc","center":[0,4],"radius":1.8,"start":0,"sweep":180},
+        {"kind":"line","a":[-1.8,3.64],"b":[1.8,3.64]}
+      ]
+    },
+    {
+      "id": "pushbutton-unresolved",
+      "family": "button",
+      "title": "Pushbutton actuator with contact undecided",
+      "device_kinds": [
+        "switch"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"line","a":[0,2.4],"b":[0,4]},
+        {"kind":"line","a":[-1.32,4],"b":[1.32,4]},
+        {"kind":"line","a":[0,2.4],"b":[0,0.8],"pen":"mechanical"}
+      ]
+    },
+    {
+      "id": "emergency-unresolved",
+      "family": "button",
+      "title": "Mushroom actuator with contact undecided",
+      "device_kinds": [
+        "switch"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"line","a":[0,2.4],"b":[0,4]},
+        {"kind":"line","a":[-1.8,4],"b":[1.8,4]},
+        {"kind":"arc","center":[0,4],"radius":1.8,"start":0,"sweep":180},
+        {"kind":"line","a":[-1.8,3.64],"b":[1.8,3.64]},
+        {"kind":"line","a":[0,2.4],"b":[0,0.8],"pen":"mechanical"}
+      ]
+    },
+    {
+      "id": "solenoid",
+      "family": "solenoid",
+      "title": "Solenoid coil",
+      "device_kinds": [
+        "load"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://help.autodesk.com/cloudhelp/2019/ENU/AutoCAD-Electrical/files/GUID-A9C3F634-CBD4-4426-8431-1F2AC1B31F7E.htm"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"polyline","points":[[-2.4,-1.6],[2.4,-1.6],[2.4,1.6],[-2.4,1.6]],"closed":true},
+        {"kind":"line","a":[-2.4,-1.6],"b":[2.4,1.6]}
+      ]
+    },
+    {
+      "id": "pneumatic-valve",
+      "family": "pneumatic-valve",
+      "title": "Two-position directional valve",
+      "device_kinds": [
+        "load",
+        "custom"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://www.iso.org/standard/60184.html",
+        "https://www.festo.com/media/pim/896/D15000100121896.pdf#page=43"
+      ],
+      "pins": [],
+      "geometry": [
+        {"kind":"polyline","points":[[-5,-2.5],[5,-2.5],[5,2.5],[-5,2.5]],"closed":true},
+        {"kind":"line","a":[0,-2.5],"b":[0,2.5]},
+        {"kind":"line","a":[-4,-2.5],"b":[-1,2.5]},
+        {"kind":"polyline","points":[[-1.9,1.9],[-1,2.5],[-0.85,1.45]],"closed":false},
+        {"kind":"line","a":[-4,2.5],"b":[-1,-2.5]},
+        {"kind":"polyline","points":[[-1.1,-1.44],[-1,-2.5],[-1.95,-1.9]],"closed":false},
+        {"kind":"line","a":[1,-2.5],"b":[1,2.5]},
+        {"kind":"polyline","points":[[0.4,1.6],[1,2.5],[1.6,1.6]],"closed":false},
+        {"kind":"line","a":[4,2.5],"b":[4,-2.5]},
+        {"kind":"polyline","points":[[3.4,-1.6],[4,-2.5],[4.6,-1.6]],"closed":false},
+        {"kind":"line","a":[-4,2.5],"b":[-4,4]},
+        {"kind":"line","a":[-1,2.5],"b":[-1,4]},
+        {"kind":"line","a":[-4,-2.5],"b":[-4,-4]},
+        {"kind":"line","a":[-2.5,-2.5],"b":[-2.5,-4]},
+        {"kind":"line","a":[-1,-2.5],"b":[-1,-4]},
+        {"kind":"line","a":[-2.5,-2.5],"b":[-2.5,-1.8]},
+        {"kind":"line","a":[-3,-1.8],"b":[-2,-1.8]},
+        {"kind":"polyline","points":[[-7,-1.25],[-5,-1.25],[-5,1.25],[-7,1.25]],"closed":true},
+        {"kind":"line","a":[-7,-1.25],"b":[-5,1.25]},
+        {"kind":"polyline","points":[[5,0],[5.75,0.8],[6.5,-0.8],[7.25,0.8],[8,0]],"closed":false}
+      ]
+    },
+    {
+      "id": "terminal",
+      "family": "terminal",
+      "title": "Terminal feedthrough",
+      "device_kinds": [
+        "terminal"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-0.92,0]},
+        {"kind":"line","a":[0.92,0],"b":[4,0]},
+        {"kind":"circle","center":[0,0],"radius":0.92}
+      ]
+    },
+    {
+      "id": "connector",
+      "family": "connector",
+      "title": "Separable plug and socket",
+      "device_kinds": [
+        "network",
+        "boundary",
+        "custom"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-1.32,0]},
+        {"kind":"line","a":[1.32,0],"b":[4,0]},
+        {"kind":"line","a":[-1.32,0],"b":[0,0]},
+        {"kind":"arc","center":[0,0],"radius":1.32,"start":270,"sweep":180}
+      ]
+    },
+    {
+      "id": "earth",
+      "family": "earth",
+      "title": "Protective earth",
+      "device_kinds": [
+        "terminal",
+        "boundary"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"pe","at":[0,3],"roles":["pe"]}],
+      "geometry": [
+        {"kind":"line","a":[0,3],"b":[0,0]},
+        {"kind":"line","a":[-2.6,0],"b":[2.6,0]},
+        {"kind":"line","a":[-1.7,-0.8],"b":[1.7,-0.8]},
+        {"kind":"line","a":[-0.7,-1.6],"b":[0.7,-1.6]}
+      ]
+    },
+    {
+      "id": "shield",
+      "family": "earth",
+      "title": "Cable screen connection",
+      "device_kinds": [
+        "terminal",
+        "boundary"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"shield","at":[0,3],"roles":["pe","signal"]}],
+      "geometry": [
+        {"kind":"line","a":[0,3],"b":[0,0]},
+        {"kind":"arc","center":[0,0],"radius":1.35,"start":24,"sweep":312},
+        {"kind":"line","a":[1.35,0],"b":[3,0]},
+        {"kind":"line","a":[3,0],"b":[3,-1.8]},
+        {"kind":"line","a":[1.65,-1.8],"b":[4.35,-1.8]},
+        {"kind":"line","a":[2.1,-2.55],"b":[3.9,-2.55]},
+        {"kind":"line","a":[2.55,-3.3],"b":[3.45,-3.3]}
+      ]
+    },
+    {
+      "id": "heater",
+      "family": "heater",
+      "title": "Heating element",
+      "device_kinds": [
+        "load"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://deskely.com/resources/electrical-symbols/heater"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.65,0]},
+        {"kind":"line","a":[2.65,0],"b":[4,0]},
+        {"kind":"polyline","points":[[-2.65,-1.2],[2.65,-1.2],[2.65,1.2],[-2.65,1.2]],"closed":true},
+        {"kind":"line","a":[-1.35,-1.2],"b":[-1.35,1.2]},
+        {"kind":"line","a":[0,-1.2],"b":[0,1.2]},
+        {"kind":"line","a":[1.35,-1.2],"b":[1.35,1.2]},
+        {"kind":"polyline","points":[[-1.5,2],[-1.21,2.45],[-1.6400000000000001,2.9],[-1.46,3.35]],"closed":false},
+        {"kind":"polyline","points":[[0,2],[0.29,2.45],[-0.14,2.9],[0.04,3.35]],"closed":false},
+        {"kind":"polyline","points":[[1.5,2],[1.79,2.45],[1.3599999999999999,2.9],[1.54,3.35]],"closed":false}
+      ]
+    },
+    {
+      "id": "indicator",
+      "family": "indicator",
+      "title": "Indicator lamp",
+      "device_kinds": [
+        "load"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"circle","center":[0,0],"radius":2.4},
+        {"kind":"line","a":[-1.568,-1.568],"b":[1.568,1.568]},
+        {"kind":"line","a":[-1.568,1.568],"b":[1.568,-1.568]}
+      ]
+    },
+    {
+      "id": "braking-resistor",
+      "family": "braking-resistor",
+      "title": "Braking resistor",
+      "device_kinds": [
+        "load"
+      ],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"polyline","points":[[-2.4,-0.8],[2.4,-0.8],[2.4,0.8],[-2.4,0.8]],"closed":true},
+        {"kind":"line","a":[-2.08,-0.44],"b":[2.08,-0.44],"pen":"mechanical"}
+      ]
+    },
+    {
+      "id": "protection-unresolved",
+      "family": "protection-unresolved",
+      "title": "Unresolved protection element",
+      "device_kinds": [],
+      "path_kinds": [
+        "breaker",
+        "normally_open"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"polyline","points":[[-1.44,-1.32],[1.44,-1.32],[1.44,1.32],[-1.44,1.32]],"closed":true},
+        {"kind":"line","a":[-2.16,-1.88],"b":[2.16,1.88],"pen":"mechanical"}
+      ]
+    },
+    {
+      "id": "unresolved-endpoint",
+      "family": "unresolved-endpoint",
+      "title": "Unresolved equipment connection",
+      "device_kinds": [],
+      "path_kinds": [],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"port","at":[-5,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-5,0],"b":[-2.6,0]},
+        {"kind":"polyline","points":[[-2.6,-1.7],[1.6,-1.7],[1.6,1.7],[-2.6,1.7]],"closed":true}
+      ]
+    },
+    {
+      "id": "pushbutton-nc",
+      "family": "button",
+      "title": "Pushbutton with NC contact",
+      "device_kinds": [],
+      "path_kinds": [
+        "normally_closed"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"line","a":[-2.4,0],"b":[2.28,0.128]},
+        {"kind":"polyline","points":[[2.4,0],[2.4,0.84],[1.88,0.84]],"closed":false},
+        {"kind":"circle","center":[-2.4,0],"radius":0.304},
+        {"kind":"line","a":[0,1.08],"b":[0,2.4],"pen":"mechanical"},
+        {"kind":"line","a":[0,2.4],"b":[0,4]},
+        {"kind":"line","a":[-1.32,4],"b":[1.32,4]}
+      ]
+    },
+    {
+      "id": "emergency-no",
+      "family": "button",
+      "title": "Mushroom actuator with NO contact",
+      "device_kinds": [],
+      "path_kinds": [
+        "normally_open"
+      ],
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"line","a":[-2.4,0],"b":[2.08,2.04]},
+        {"kind":"circle","center":[-2.4,0],"radius":0.304},
+        {"kind":"circle","center":[2.4,0],"radius":0.304},
+        {"kind":"line","a":[0,0.08],"b":[0,2.4],"pen":"mechanical"},
+        {"kind":"line","a":[0,2.4],"b":[0,4]},
+        {"kind":"line","a":[-1.8,4],"b":[1.8,4]},
+        {"kind":"arc","center":[0,4],"radius":1.8,"start":0,"sweep":180},
+        {"kind":"line","a":[-1.8,3.64],"b":[1.8,3.64]}
+      ]
+    },
+    {
+      "id": "main-switch-assembly",
+      "family": "main-switch",
+      "title": "Lockable three-pole main switch",
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://download.se.com/files?p_Doc_Ref=LVPED211021EN"
+      ],
+      "pins": [],
+      "geometry": [
+        {"kind":"line","a":[-3,-4],"b":[-1.7999999999999998,-4]},
+        {"kind":"line","a":[1.7999999999999998,-4],"b":[3,-4]},
+        {"kind":"line","a":[-1.7999999999999998,-4],"b":[1.56,-2.4699999999999998]},
+        {"kind":"circle","center":[-1.7999999999999998,-4],"radius":0.22799999999999998},
+        {"kind":"circle","center":[1.7999999999999998,-4],"radius":0.22799999999999998},
+        {"kind":"line","a":[1.7999999999999998,-4.63],"b":[1.7999999999999998,-3.37]},
+        {"kind":"line","a":[-3,0],"b":[-1.7999999999999998,0]},
+        {"kind":"line","a":[1.7999999999999998,0],"b":[3,0]},
+        {"kind":"line","a":[-1.7999999999999998,0],"b":[1.56,1.53]},
+        {"kind":"circle","center":[-1.7999999999999998,0],"radius":0.22799999999999998},
+        {"kind":"circle","center":[1.7999999999999998,0],"radius":0.22799999999999998},
+        {"kind":"line","a":[1.7999999999999998,-0.63],"b":[1.7999999999999998,0.63]},
+        {"kind":"line","a":[-3,4],"b":[-1.7999999999999998,4]},
+        {"kind":"line","a":[1.7999999999999998,4],"b":[3,4]},
+        {"kind":"line","a":[-1.7999999999999998,4],"b":[1.56,5.53]},
+        {"kind":"circle","center":[-1.7999999999999998,4],"radius":0.22799999999999998},
+        {"kind":"circle","center":[1.7999999999999998,4],"radius":0.22799999999999998},
+        {"kind":"line","a":[1.7999999999999998,3.37],"b":[1.7999999999999998,4.63]},
+        {"kind":"line","a":[0,-3],"b":[0,6.5],"pen":"mechanical"},
+        {"kind":"polyline","points":[[-1.23,6.5],[1.23,6.5],[1.23,8.1],[-1.23,8.1]],"closed":true},
+        {"kind":"arc","center":[0,8.05],"radius":0.74,"start":0,"sweep":180}
+      ]
+    },
+    {
+      "id": "contactor-assembly",
+      "family": "contactor",
+      "title": "Three main poles with linked contactor coil",
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://download.se.com/files?p_File_Name=CPTG011_EN+%28web%29.pdf#page=2"
+      ],
+      "pins": [],
+      "geometry": [
+        {"kind":"line","a":[-3,-4],"b":[-1.7999999999999998,-4]},
+        {"kind":"line","a":[1.7999999999999998,-4],"b":[3,-4]},
+        {"kind":"line","a":[-1.7999999999999998,-4],"b":[1.56,-2.4699999999999998]},
+        {"kind":"circle","center":[-1.7999999999999998,-4],"radius":0.22799999999999998},
+        {"kind":"circle","center":[1.7999999999999998,-4],"radius":0.22799999999999998},
+        {"kind":"line","a":[-3,0],"b":[-1.7999999999999998,0]},
+        {"kind":"line","a":[1.7999999999999998,0],"b":[3,0]},
+        {"kind":"line","a":[-1.7999999999999998,0],"b":[1.56,1.53]},
+        {"kind":"circle","center":[-1.7999999999999998,0],"radius":0.22799999999999998},
+        {"kind":"circle","center":[1.7999999999999998,0],"radius":0.22799999999999998},
+        {"kind":"line","a":[-3,4],"b":[-1.7999999999999998,4]},
+        {"kind":"line","a":[1.7999999999999998,4],"b":[3,4]},
+        {"kind":"line","a":[-1.7999999999999998,4],"b":[1.56,5.53]},
+        {"kind":"circle","center":[-1.7999999999999998,4],"radius":0.22799999999999998},
+        {"kind":"circle","center":[1.7999999999999998,4],"radius":0.22799999999999998},
+        {"kind":"line","a":[0,-3],"b":[0,7],"pen":"mechanical"},
+        {"kind":"line","a":[-3.2,8.1],"b":[-1.92,8.1]},
+        {"kind":"line","a":[1.92,8.1],"b":[3.2,8.1]},
+        {"kind":"polyline","points":[[-1.92,7.044],[1.92,7.044],[1.92,9.155999999999999],[-1.92,9.155999999999999]],"closed":true}
+      ]
+    },
+    {
+      "id": "motor-protection-assembly",
+      "family": "motor-protection",
+      "title": "Three-pole thermal magnetic motor protection",
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://cache.industry.siemens.com/dl/files/175/38695175/att_62258/v1/461258010000_RS-AD_007_201410240923355578.pdf#page=13"
+      ],
+      "pins": [],
+      "geometry": [
+        {"kind":"line","a":[1.3800000000000001,-4.42],"b":[2.2199999999999998,-3.58]},
+        {"kind":"line","a":[1.3800000000000001,-3.58],"b":[2.2199999999999998,-4.42]},
+        {"kind":"line","a":[-3,-4],"b":[-1.7999999999999998,-4]},
+        {"kind":"line","a":[1.7999999999999998,-4],"b":[3,-4]},
+        {"kind":"line","a":[-1.7999999999999998,-4],"b":[1.56,-2.4699999999999998]},
+        {"kind":"circle","center":[-1.7999999999999998,-4],"radius":0.22799999999999998},
+        {"kind":"circle","center":[1.7999999999999998,-4],"radius":0.22799999999999998},
+        {"kind":"polyline","points":[[-1.02,-5.5],[1.02,-5.5],[1.02,-4.6],[-1.02,-4.6]],"closed":true},
+        {"kind":"line","a":[0,-4.6],"b":[0,-3.46],"pen":"mechanical"},
+        {"kind":"arc","center":[-0.384,-5.05],"radius":0.21000000000000002,"start":0,"sweep":170},
+        {"kind":"line","a":[1.3800000000000001,-0.42000000000000004],"b":[2.2199999999999998,0.42000000000000004]},
+        {"kind":"line","a":[1.3800000000000001,0.42000000000000004],"b":[2.2199999999999998,-0.42000000000000004]},
+        {"kind":"line","a":[-3,0],"b":[-1.7999999999999998,0]},
+        {"kind":"line","a":[1.7999999999999998,0],"b":[3,0]},
+        {"kind":"line","a":[-1.7999999999999998,0],"b":[1.56,1.53]},
+        {"kind":"circle","center":[-1.7999999999999998,0],"radius":0.22799999999999998},
+        {"kind":"circle","center":[1.7999999999999998,0],"radius":0.22799999999999998},
+        {"kind":"polyline","points":[[-1.02,-1.5],[1.02,-1.5],[1.02,-0.6000000000000001],[-1.02,-0.6000000000000001]],"closed":true},
+        {"kind":"line","a":[0,-0.6000000000000001],"b":[0,0.54],"pen":"mechanical"},
+        {"kind":"arc","center":[-0.384,-1.0499999999999998],"radius":0.21000000000000002,"start":0,"sweep":170},
+        {"kind":"line","a":[1.3800000000000001,3.58],"b":[2.2199999999999998,4.42]},
+        {"kind":"line","a":[1.3800000000000001,4.42],"b":[2.2199999999999998,3.58]},
+        {"kind":"line","a":[-3,4],"b":[-1.7999999999999998,4]},
+        {"kind":"line","a":[1.7999999999999998,4],"b":[3,4]},
+        {"kind":"line","a":[-1.7999999999999998,4],"b":[1.56,5.53]},
+        {"kind":"circle","center":[-1.7999999999999998,4],"radius":0.22799999999999998},
+        {"kind":"circle","center":[1.7999999999999998,4],"radius":0.22799999999999998},
+        {"kind":"polyline","points":[[-1.02,2.5],[1.02,2.5],[1.02,3.4],[-1.02,3.4]],"closed":true},
+        {"kind":"line","a":[0,3.4],"b":[0,4.54],"pen":"mechanical"},
+        {"kind":"arc","center":[-0.384,2.95],"radius":0.21000000000000002,"start":0,"sweep":170},
+        {"kind":"line","a":[0,-3],"b":[0,7],"pen":"mechanical"},
+        {"kind":"polyline","points":[[-3.35,7],[3.35,7],[3.35,9],[-3.35,9]],"closed":true},
+        {"kind":"line","a":[-2.2,7.32],"b":[-2.2,8.66]},
+        {"kind":"polyline","points":[[-1.7,7.4],[-0.92,8],[-1.7,8.6]],"closed":false},
+        {"kind":"arc","center":[1.6,7.9],"radius":0.7,"start":0,"sweep":180}
+      ]
+    },
+    {
+      "id": "solenoid-plunger",
+      "family": "solenoid",
+      "title": "Solenoid coil and translating actuator",
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://help.autodesk.com/cloudhelp/2019/ENU/AutoCAD-Electrical/files/GUID-A9C3F634-CBD4-4426-8431-1F2AC1B31F7E.htm"
+      ],
+      "device_kinds": [
+        "load"
+      ],
+      "pins": [{"id":"a","at":[-4,0],"roles":["signal","line","neutral","pe","positive","return","data"]},{"id":"b","at":[4,0],"roles":["signal","line","neutral","pe","positive","return","data"]}],
+      "geometry": [
+        {"kind":"line","a":[-4,0],"b":[-2.4,0]},
+        {"kind":"line","a":[2.4,0],"b":[4,0]},
+        {"kind":"polyline","points":[[-2.4,-1.6],[2.4,-1.6],[2.4,1.6],[-2.4,1.6]],"closed":true},
+        {"kind":"line","a":[-2.4,-1.6],"b":[2.4,1.6]},
+        {"kind":"line","a":[0,1.6],"b":[0,4],"pen":"mechanical"},
+        {"kind":"polyline","points":[[-0.7,3.1],[0.7,3.1],[0.7,4.85],[-0.7,4.85]],"closed":true},
+        {"kind":"line","a":[1.58,2.85],"b":[1.58,4.65]},
+        {"kind":"polyline","points":[[1.18,4.05],[1.58,4.65],[1.98,4.05]],"closed":false}
+      ]
+    },
+    {
+      "id": "thermal-overload-assembly",
+      "family": "thermal-overload",
+      "title": "Heater poles and thermal trip contact",
+      "references": [
+        "https://webstore.iec.ch/en/publication/2723",
+        "https://cache.industry.siemens.com/dl/files/175/38695175/att_62258/v1/461258010000_RS-AD_007_201410240923355578.pdf#page=13"
+      ],
+      "pins": [],
+      "geometry": [
+        {"kind":"line","a":[-6,-4],"b":[-3,-4]},
+        {"kind":"line","a":[3,-4],"b":[6,-4]},
+        {"kind":"polyline","points":[[-3,-4.85],[3,-4.85],[3,-3.15],[-3,-3.15]],"closed":true},
+        {"kind":"polyline","points":[[-3,-4],[-1.5,-4],[-1.5,-3.45],[1.1,-3.45],[1.1,-4.55],[2,-4.55],[2,-4],[3,-4]],"closed":false},
+        {"kind":"line","a":[-6,0],"b":[-3,0]},
+        {"kind":"line","a":[3,0],"b":[6,0]},
+        {"kind":"polyline","points":[[-3,-0.85],[3,-0.85],[3,0.85],[-3,0.85]],"closed":true},
+        {"kind":"polyline","points":[[-3,0],[-1.5,0],[-1.5,0.55],[1.1,0.55],[1.1,-0.55],[2,-0.55],[2,0],[3,0]],"closed":false},
+        {"kind":"line","a":[-6,4],"b":[-3,4]},
+        {"kind":"line","a":[3,4],"b":[6,4]},
+        {"kind":"polyline","points":[[-3,3.15],[3,3.15],[3,4.85],[-3,4.85]],"closed":true},
+        {"kind":"polyline","points":[[-3,4],[-1.5,4],[-1.5,4.55],[1.1,4.55],[1.1,3.45],[2,3.45],[2,4],[3,4]],"closed":false},
+        {"kind":"line","a":[0,-3],"b":[0,5.7],"pen":"mechanical"},
+        {"kind":"line","a":[-4,6.4],"b":[-2.8,6.4]},
+        {"kind":"line","a":[2.8,6.4],"b":[4,6.4]},
+        {"kind":"line","a":[-2.8,6.4],"b":[2.7,6.56]},
+        {"kind":"polyline","points":[[2.8,6.4],[2.8,7.1],[2.2,7.1]],"closed":false},
+        {"kind":"line","a":[0,5.7],"b":[0,6.45],"pen":"mechanical"}
+      ]
+    }
+  ]
+}

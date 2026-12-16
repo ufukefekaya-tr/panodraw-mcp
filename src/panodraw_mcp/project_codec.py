@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import Field
 
 from .model import Digest, Key, Project, Record, Text
+from .symbols import SymbolSelections
 
 
 class MigrationOrigin(Record):
@@ -89,6 +90,7 @@ class ProjectV2(Project):
     declarations: EngineeringDeclarations = Field(
         default_factory=EngineeringDeclarations
     )
+    symbols: SymbolSelections | None = None
 
     def reconciliation(self):
         return {

@@ -2,7 +2,6 @@
 
 from collections import defaultdict
 from itertools import pairwise
-from math import cos, pi, sin
 
 from .controls import draw_controls, text
 from .model import (
@@ -15,8 +14,16 @@ from .model import (
     index,
     required,
 )
-from .scene import Label, Page, Stroke, draw_device_path
-from .typography import wrap
+from .scene import (
+    Label,
+    Page,
+    Stroke,
+    draw_device_path,
+    layout_strokes,
+    stroke_hits_box,
+)
+from .symbols import Arc, Circle, Line, Polyline, Shape, Symbols, across, align_device
+from .typography import text_width, wrap
 
 
 class Composition:
@@ -24,6 +31,7 @@ class Composition:
         self.project = project
         self.width, self.height = paper
         self.occurrences = occurrences
+        self.symbols = Symbols(project)
         self.tables = {
             table: index(project, table)
             for table in (
@@ -120,11 +128,12 @@ class Composition:
     def terminal(self, key, x, y, outer_first=False, caption=True):
         t = self.get("terminals", key)
         a, b = (t.outer, t.inner) if outer_first else (t.inner, t.outer)
-        self.port(a, (x - 3, y))
-        self.port(b, (x + 3, y))
+        self.port(a, (x - 3, y), mark=False)
+        self.port(b, (x + 3, y), mark=False)
         self.lines(
             (x - 3, y), (x + 3, y), kind="terminal", identity=key, start=a, end=b
         )
+        self.circle(t, "terminal", x, y, 1.25)
         if caption:
             self.label(
                 (x - 10, y - 7), f"{self.get('strips', t.strip).tag}:{t.position}", 30
@@ -171,49 +180,118 @@ class Composition:
         # Symbol geometry is deliberately kept out of the conductor layers.
         self.lines(*points, identity=device.id, start=role)
 
-    def contact(self, path, x1, x2, y, *, a=None):
+    def contact(self, path, x1, x2, y, *, a=None, include_operator=True):
         if a is None:
             a = path.a
         b = path.b if a == path.a else path.a
         self.port(a, (x1, y), mark=False)
         self.port(b, (x2, y), mark=False)
-        left, yy = self.point((x1, y))
-        right, _ = self.point((x2, y))
-        start = len(self.page.strokes)
-        draw_device_path(self.page, path.kind, left, right, yy)
-        for stroke in self.page.strokes[start:]:
-            stroke.identity = path.id
-            stroke.start = path.kind
+        first, second = map(self.point, ((x1, y), (x2, y)))
+        if a != path.a:
+            first, second = second, first
+        draw_device_path(
+            self.page,
+            self.symbols.path(path),
+            first,
+            second,
+            path.id,
+            path.kind,
+            include_operator=include_operator,
+        )
         self.paths.add(path.id)
         return a, b
 
     def box(self, device, role, x1, y1, x2, y2):
-        self.shape(device, role, (x1, y1), (x2, y1), (x2, y2), (x1, y2), (x1, y1))
+        origin = self.point(((x1 + x2) / 2, (y1 + y2) / 2))
+        points = tuple(
+            (u - origin[0], v - origin[1])
+            for u, v in map(self.point, ((x1, y1), (x2, y1), (x2, y2), (x1, y2)))
+        )
+        self.page.shapes.append(
+            Shape(
+                origin,
+                (Polyline(points=points, closed=True),),
+                identity=device.id,
+                role=role,
+            )
+        )
 
     def circle(self, device, role, x, y, radius):
-        self.shape(
-            device,
-            role,
-            *(
-                (x + radius * cos(2 * pi * i / 32), y + radius * sin(2 * pi * i / 32))
-                for i in range(33)
-            ),
+        self.page.shapes.append(
+            Shape(
+                self.point((x, y)),
+                (Circle(center=(0, 0), radius=radius),),
+                scale=self.width / 420,
+                identity=device.id,
+                role=role,
+            )
         )
 
     def winding(self, device, role, x, top, bottom, sign):
         height = (top - bottom) / 4
         for k in range(4):
-            self.shape(
-                device,
-                role,
-                *(
+            self.page.shapes.append(
+                Shape(
+                    self.point((x, top - height * (k + 0.5))),
                     (
-                        x + sign * height * sin(pi * i / 8) / 2,
-                        top - k * height - i * height / 8,
-                    )
-                    for i in range(9)
-                ),
+                        Arc(
+                            center=(0, 0),
+                            radius=height / 2,
+                            start=270 if sign > 0 else 90,
+                            sweep=180,
+                        ),
+                    ),
+                    scale=self.width / 420,
+                    identity=device.id,
+                    role=role,
+                )
             )
+
+    def technical_symbol(self, key, device, role, x, y, *, scale=1, rotation=0):
+        self.page.shapes.append(
+            self.symbols.definitions[key].placed(
+                *self.point((x, y)),
+                rotation=rotation,
+                scale=scale * self.width / 420,
+                identity=device.id,
+                role=role,
+            )
+        )
+
+    def device_selection(self, device, role):
+        binding = self.symbols.bindings.get(("device", device.id))
+        if binding is None:
+            return False
+        try:
+            positions = {
+                pin: self.point(self.anchors[port])
+                for pin, port in binding.ports.items()
+            }
+        except KeyError:
+            raise ValueError(f"SYMBOL_DEVICE_LAYOUT_MISSING_PORT {device.id}") from None
+        self.page.shapes.append(
+            align_device(
+                self.symbols.definitions[binding.symbol], positions, device.id, role
+            )
+        )
+        return True
+
+    def mechanical(self, device, role, a, b):
+        origin, end = map(self.point, (a, b))
+        self.page.shapes.append(
+            Shape(
+                origin,
+                (
+                    Line(
+                        a=(0, 0),
+                        b=(end[0] - origin[0], end[1] - origin[1]),
+                        pen="mechanical",
+                    ),
+                ),
+                identity=device.id,
+                role=role,
+            )
+        )
 
     def open_port(self, port, xy, label):
         self.assert_open(port)
@@ -235,14 +313,35 @@ class Composition:
         if not count or any(len(p.poles) != count for p in phases):
             raise ValueError(f"DIAGRAM_UNEQUAL_POLE_GROUPS {diagram.id}")
         pole_x = [92 + i * 140 / count for i in range(count)]
+        shared_operators = set()
         for step, x in enumerate(pole_x):
             poles = [
                 self.path(p.poles[step], {"breaker", "normally_open"}) for p in phases
             ]
             group = self.owner(*(port for p in poles for port in (p.a, p.b)))
-            self.device_caption((x - 3, 238), group, "3P", 132 / count)
-            for y in range(174, 214, 4):
-                self.shape(group, "mechanical_coupling", (x + 5, y), (x + 5, y + 2))
+            symbols = [self.symbols.path(p) for p in poles]
+            uncertain = any(symbol.id == "protection-unresolved" for symbol in symbols)
+            self.device_caption(
+                (x - 3, 238), group, "3P ?" if uncertain else "3P", 132 / count
+            )
+            symbol = symbols[0]
+            if symbol.shared_operator and all(
+                other.id == symbol.id for other in symbols
+            ):
+                self.mechanical(
+                    group, "mechanical_coupling", (x + 6, 172), (x + 6, 212)
+                )
+                if symbol.operator:
+                    self.page.shapes.append(
+                        Shape(
+                            self.point((x + 6, 212)),
+                            symbol.operator,
+                            symbol=symbol.id,
+                            identity=group.id,
+                            role="group_operator",
+                        )
+                    )
+                    shared_operators.update(path.id for path in poles)
 
         self.box(drive, "drive", 237, 152, 289, 231)
         self.shape(drive, "converter", (254, 179), (269, 218))
@@ -253,7 +352,8 @@ class Composition:
         self.label((245, 225), f"{drive.tag}  {role}", 43, size=3.2)
         if drive.model or drive.description:
             self.label((242, 158), drive.model or drive.description, 43)
-        self.circle(motor, "motor", 372, 191, 15)
+        motor_radius = 10
+        self.circle(motor, "motor", 372, 191, motor_radius)
         self.label((368, 193), "M", 18, size=4)
         self.label((367, 184), "3~", 18)
         self.device_caption((350, 225), motor, "Motor 3~", 60)
@@ -269,24 +369,31 @@ class Composition:
                 first = (
                     path.a if frozenset((previous, path.a)) in self.by_ends else path.b
                 )
-                a, b = self.contact(path, x, x + 12, y, a=first)
+                a, b = self.contact(
+                    path,
+                    x,
+                    x + 12,
+                    y,
+                    a=first,
+                    include_operator=key not in shared_operators,
+                )
                 self.wire(previous, a, width=max(25, 130 / count - 13))
                 previous = b
             self.port(phase.drive_input, (237, y), (243, y - 5))
             self.wire(previous, phase.drive_input, width=42)
             self.port(phase.drive_output, (289, y), (273, y - 5))
             inlet, outlet = self.terminal(phase.field_terminal, 321, y)
-            self.port(phase.motor_port, (350, y))
+            self.port(phase.motor_port, (350, y), (333, y - 5))
             self.wire(phase.drive_output, inlet, width=33)
             self.wire(outlet, phase.motor_port, width=36)
-            dy = (1 - i) * 7
+            dy = (1 - i) * 5
             self.shape(
                 motor,
                 "phase_lead",
                 (350, y),
                 (352 + 2 * i, y),
                 (352 + 2 * i, 191 + dy),
-                (372 - (225 - dy * dy) ** 0.5, 191 + dy),
+                (372 - (motor_radius**2 - dy**2) ** 0.5, 191 + dy),
             )
 
         self.port(earth.source_port, (30, 121), (18, 129))
@@ -294,7 +401,7 @@ class Composition:
         self.port(earth.bond, (111, 121), (98, 103))
         self.port(earth.drive_port, (256, 152), (262, 154))
         self.port(earth.motor_port, (372, 149), (378, 149))
-        self.shape(motor, "frame_pe", (372, 149), (372, 176))
+        self.shape(motor, "frame_pe", (372, 149), (372, 191 - motor_radius))
         field_a, field_b = self.terminal(earth.field_terminal, 321, 94)
         self.wire(earth.source_port, inlet, width=30)
         self.wire(outlet, earth.bond)
@@ -309,22 +416,49 @@ class Composition:
             and pin.id not in self.anchors
             and any(pin.id in ends for ends in self.by_ends)
         ]
+        claims = [
+            pin
+            for pin in getattr(getattr(self.project, "imported", None), "pins", ())
+            if pin.device == drive.id and pin.open and pin.port is None
+        ]
         for i, pin in enumerate(sorted(aux, key=lambda item: item.id)):
             x = 241 + (i + 0.5) * 44 / len(aux)
             self.port(pin.id, (x, 236))
-            self.shape(drive, "aux_port", (x, 231), (x, 236))
             tag = pin.physical_pin or pin.label
-            self.label((x - 4, 241), tag, width=22)
             self.reference_tags[(self.page.ordinal, *self.point((x, 236)))] = tag
+            self.shape(drive, "aux_port", (x, 231), (x, 236))
+            self.label((x - 4, 241), tag, width=22)
+        self.open_pin_notes(drive, claims, x=289, bottom=152, top=231)
+
+    def open_pin_notes(self, device, claims, *, x, bottom, top):
+        candidates = iter(range(bottom + 5, top - 2, 7))
+        for pin in sorted(claims, key=lambda item: (item.pin, item.source_port)):
+            status = text(self, "açık uç", "open terminal")
+            caption = f"{device.tag} {pin.pin} {status}"
+            for y in candidates:
+                a, b = self.point((x + 1, y - 2)), self.point((x + 10, y + 3))
+                box = a[0], a[1], b[0] + text_width(caption, 2.5), b[1]
+                if any(
+                    stroke_hits_box(stroke, box) for stroke in layout_strokes(self.page)
+                ):
+                    continue
+                if any(
+                    label.x < box[2]
+                    and label.x + text_width(label.text, label.size) > box[0]
+                    and label.y - 0.85 < box[3]
+                    and label.y + label.size > box[1]
+                    for label in self.page.labels
+                ):
+                    continue
+                self.shape(device, "source_declared_open_stub", (x, y), (x + 7, y))
+                self.circle(device, "source_declared_open_pin", x + 7, y, 0.75)
+                self.label((x + 10, y - 1), caption, width=62)
+                break
+            else:
+                raise ValueError(f"OPEN_TERMINALS_NEED_DRAWING_SPACE {device.id}")
 
     def ground(self, device, x, y):
-        for i, span in enumerate((10, 6, 2)):
-            self.shape(
-                device,
-                "protective_earth",
-                (x - span / 2, y - i * 2.5),
-                (x + span / 2, y - i * 2.5),
-            )
+        self.technical_symbol("earth", device, "protective_earth", x, y, scale=1.6)
 
     def heating(self, d):
         breaker = self.path(d.breaker, {"breaker"})
@@ -356,7 +490,7 @@ class Composition:
             self.port(relay_a, (140, 211))
             self.port(relay_b, (155, 211))
             self.open_port(d.open_contact, (155, 195), (159, 193))
-            self.shape(relay, "changeover_arm", (140, 211), (154.25, 195))
+            self.shape(relay, "changeover_arm", (140, 211), (155, 195))
             self.paths.add(contact.id)
         else:
             self.contact(contact, 140, 155, 211, a=relay_a)
@@ -364,7 +498,7 @@ class Composition:
         self.label(
             (133, 231),
             f"{relay.tag}  {'Röle' if self.project.profile.language == 'tr' else 'Relay'}  "
-            f"{'NO' if contact.kind == 'normally_open' else 'NC'}",
+            f"{'1CO' if d.open_contact else 'NO' if contact.kind == 'normally_open' else 'NC'}",
             65,
             size=3.2,
         )
@@ -393,9 +527,15 @@ class Composition:
             self.port(d.load[i], (368, y))
             self.wire(d.secondary[i], inside, caption=(263, y + 4))
             self.wire(outside, d.load[i], caption=(319, y + 4), width=60)
-        self.box(load, "resistive_load", 362, 166, 374, 195)
-        self.shape(load, "load_lead", (368, 211), (368, 195))
-        self.shape(load, "load_lead", (368, 166), (368, 150))
+        self.page.shapes.append(
+            across(
+                self.symbols.definitions["heater"],
+                self.point((368, 211)),
+                self.point((368, 150)),
+                load.id,
+                "heating_element",
+            )
+        )
         self.device_caption((337, 239), load, "", 72)
 
         self.port(d.earth_source, (32, 112), (21, 119))

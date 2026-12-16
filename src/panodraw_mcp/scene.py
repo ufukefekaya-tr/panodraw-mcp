@@ -6,6 +6,7 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 
 from .model import Project, index
+from .symbols import Shape, Symbols, across, builtin_symbols
 from .typography import TECHNICAL_FONT, drawing_font, text_width, wrap
 
 
@@ -44,10 +45,27 @@ class Page:
     composed: bool = False
     font: str = TECHNICAL_FONT
     view: str = "TECHNICAL"
+    shapes: list[Shape] = field(default_factory=list)
 
 
 def snapshot(pages):
-    return [asdict(page) for page in pages]
+    return [
+        {
+            **asdict(page),
+            "shapes": [shape_payload(shape) for shape in page.shapes],
+        }
+        for page in pages
+    ]
+
+
+def shape_payload(shape):
+    return {**vars(shape), "parts": [p.model_dump(mode="json") for p in shape.parts]}
+
+
+def layout_strokes(page):
+    yield from page.strokes
+    for shape in page.shapes:
+        yield from (Stroke(a, b) for a, b in shape.bounds_for_layout())
 
 
 def circuit_paths(wires, terminals, device_paths, port_order):
@@ -98,6 +116,7 @@ def make_scene(p: Project, view: str = "TECHNICAL") -> list[Page]:
 def _make_scene(p: Project) -> list[Page]:
     from .document import decorate
 
+    symbols = Symbols(p)
     width, height = (420, 297) if p.profile.paper == "A3" else (297, 210)
     pitch = 32
     left, right = 50, width - 50
@@ -180,7 +199,17 @@ def _make_scene(p: Project) -> list[Page]:
                         if (
                             link := device_links.get(frozenset((previous, a)))
                         ) is not None:
-                            draw_device_path(page, link.kind, x1 - 10, x1, y)
+                            first, second = (x1 - 10, y), (x1, y)
+                            if previous != link.a:
+                                first, second = second, first
+                            draw_device_path(
+                                page,
+                                symbols.path(link),
+                                first,
+                                second,
+                                link.id,
+                                link.kind,
+                            )
                             d = devs[ports[a].device]
                             page.labels.append(
                                 Label(x1 - 13, y - 5, d.tag, 3, span - 12)
@@ -194,6 +223,11 @@ def _make_scene(p: Project) -> list[Page]:
                                 )
                             )
                             page.marks.append((x1 - 5, y))
+                            page.shapes.append(
+                                builtin_symbols()["terminal"].placed(
+                                    x1 - 5, y, identity=t.id, role="feedthrough"
+                                )
+                            )
                             s = strips[t.strip]
                             page.labels.append(
                                 Label(
@@ -230,6 +264,7 @@ def _make_scene(p: Project) -> list[Page]:
                             strips,
                             channels,
                             occurrences,
+                            symbols,
                         )
                     else:
                         occurrences[a].append((page.ordinal, x1, y))
@@ -247,6 +282,7 @@ def _make_scene(p: Project) -> list[Page]:
                             strips,
                             channels,
                             occurrences,
+                            symbols,
                         )
                     else:
                         occurrences[b].append((page.ordinal, x2, y))
@@ -331,6 +367,18 @@ def _make_scene(p: Project) -> list[Page]:
             )
     for page in pages:
         decorate(p, page, len(pages))
+    placed_symbols = {
+        (shape.identity, shape.symbol) for page in pages for shape in page.shapes
+    }
+    connected_ports = {port for wire in p.wires for port in (wire.a, wire.b)}
+    for (target, key), binding in symbols.bindings.items():
+        attached = bool(connected_ports.intersection(binding.ports.values()))
+        if target == "device" and not binding.ports:
+            attached = any(
+                port in connected_ports and ports[port].device == key for port in ports
+            )
+        if attached and (key, binding.symbol) not in placed_symbols:
+            raise ValueError(f"SYMBOL_BINDING_NOT_DRAWN {key} {binding.symbol}")
     return pages
 
 
@@ -393,6 +441,8 @@ def place_reference(page, x, y, text):
         if y > page.height * 0.78
         else (-8, 5, -13, 10, -18, 15, -23, 20)
     )
+    strokes = list(layout_strokes(page))
+    margin = 1.5 if text.startswith("R ") else 0.45
     for dy in vertical:
         for dx in offsets:
             left, bottom = x + dx, y + dy
@@ -411,35 +461,23 @@ def place_reference(page, x, y, text):
                 and other_bottom - 0.4 < box[3]
                 for other_left, other_bottom, right, top in occupied
             ):
-                ink_box = (box[0] - 0.45, box[1] - 0.45, box[2] + 0.45, box[3] + 0.45)
-                if not any(stroke_hits_box(stroke, ink_box) for stroke in page.strokes):
+                ink_box = (
+                    box[0] - margin,
+                    box[1] - margin,
+                    box[2] + margin,
+                    box[3] + margin,
+                )
+                if not any(stroke_hits_box(stroke, ink_box) for stroke in strokes):
                     return left, bottom
     raise ValueError(f"NO_REFERENCE_LABEL_SPACE {page.family} {text}")
 
 
-def draw_device_path(page: Page, kind: str, left: float, right: float, y: float):
-    page.marks.extend(((left, y), (right, y)))
-    if kind == "coil":
-        points = [
-            (left, y),
-            (left + 2, y),
-            (left + 2, y + 2),
-            (right - 2, y + 2),
-            (right - 2, y - 2),
-            (left + 2, y - 2),
-            (left + 2, y),
-        ]
-        page.strokes.extend(
-            Stroke(a, b) for a, b in zip(points, points[1:], strict=False)
-        )
-        page.strokes.append(Stroke((right - 2, y), (right, y)))
-        return
-    page.strokes.append(
-        Stroke((left, y), (right - 2, y if kind == "normally_closed" else y + 4))
+def draw_device_path(
+    page: Page, symbol, a, b, identity, role, *, include_operator=True
+):
+    page.shapes.append(
+        across(symbol, a, b, identity, role, include_operator=include_operator)
     )
-    page.strokes.append(Stroke((right - 2, y), (right, y)))
-    if kind == "breaker":
-        page.strokes.append(Stroke((left + 2, y + 3), (left + 4, y + 1)))
 
 
 def add_endpoint(
@@ -455,6 +493,7 @@ def add_endpoint(
     strips,
     channels,
     occurrences,
+    symbols,
 ):
     port = ports[port_id]
     device = devices[port.device]
@@ -479,21 +518,32 @@ def add_endpoint(
     sign = -1 if begin else 1
     if device.kind == "terminal":
         return
-    tip = (x + sign * 5, y)
-    page.strokes.append(Stroke((x, y), tip))
-    if device.kind == "motor":
-        center = x + sign * 8
-        for a, b in (
-            ((center - 2, y - 1.8), (center - 2, y + 1.8)),
-            ((center - 2, y + 1.8), (center, y)),
-            ((center, y), (center + 2, y + 1.8)),
-            ((center + 2, y + 1.8), (center + 2, y - 1.8)),
-        ):
-            page.strokes.append(Stroke(a, b))
-    elif device.kind in {"switch", "contactor", "protection", "relay"}:
-        page.strokes.append(Stroke(tip, (x + sign * 10, y + 2)))
+    incoming = symbols.bindings.get(("device", device.id))
+    if incoming and port_id in incoming.ports.values():
+        symbol = symbols.definitions[incoming.symbol]
+        name = next(name for name, key in incoming.ports.items() if key == port_id)
+        anchor = next(pin.at for pin in symbol.pins if pin.id == name)
     else:
-        xa, xb = sorted((tip[0], tip[0] + sign * 4))
-        polygon = [(xa, y - 2), (xa, y + 2), (xb, y + 2), (xb, y - 2), (xa, y - 2)]
-        for a, b in zip(polygon, polygon[1:], strict=False):
-            page.strokes.append(Stroke(a, b))
+        name = "motor" if device.kind == "motor" else "unresolved-endpoint"
+        symbol = symbols.definitions[name]
+        anchor = symbol.pins[0].at
+    if sign < 0 and symbol.id == "motor":
+        # The symbol has an integral M. Keep the glyph upright on both sides.
+        page.strokes.append(Stroke((x, y), (x - 2.4, y)))
+        page.shapes.append(
+            symbol.placed(x - 6.5, y, identity=device.id, role="device_endpoint")
+        )
+    else:
+        angle = 180 if sign < 0 else 0
+        scale = 0.9
+        x_delta, y_delta = symbol.placed(0, 0, rotation=angle, scale=scale).xy(anchor)
+        page.shapes.append(
+            symbol.placed(
+                x - x_delta,
+                y - y_delta,
+                rotation=angle,
+                scale=scale,
+                identity=device.id,
+                role="device_endpoint",
+            )
+        )

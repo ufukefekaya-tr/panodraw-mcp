@@ -45,6 +45,7 @@ from .project_codec import EngineeringDeclarations, ProjectV2, decode_project
 from .review import Candidate, Decision, ReviewGoal, review, review_summary
 from .scene import make_scene
 from .store import Workspace, json_bytes
+from .symbols import SymbolSelections, builtin_library
 from .validation import validation_report
 
 Table = Literal[
@@ -170,6 +171,11 @@ class SetDeclarations(Record):
     value: EngineeringDeclarations
 
 
+class SetSymbols(Record):
+    op: Literal["symbols"]
+    value: SymbolSelections
+
+
 Command = Annotated[
     Upsert
     | Remove
@@ -179,7 +185,8 @@ Command = Annotated[
     | AddCableLink
     | AddRS485
     | SetProfile
-    | SetDeclarations,
+    | SetDeclarations
+    | SetSymbols,
     Field(discriminator="op"),
 ]
 
@@ -278,14 +285,41 @@ class Panodraw:
             "electrical_evidence": check(p, "electrical")["rules"],
         }
 
-    def catalog(self, query: str = "") -> dict[str, Any]:
+    def catalog(
+        self,
+        query: str = "",
+        project_id: Key | None = None,
+        include_geometry: bool = False,
+    ) -> dict[str, Any]:
         q = query.casefold()
+        libraries = [builtin_library()]
+        if project_id:
+            project, _ = self.workspace.read(project_id)
+            selections = getattr(project, "symbols", None)
+            if selections is not None and selections.external:
+                libraries.append(selections.external)
         return {
+            "symbol_libraries": [
+                {
+                    **library.model_dump(mode="json", exclude={"symbols"}),
+                    "sha256": library.digest(),
+                    "qualification": "DECLARED_UNVERIFIED",
+                    "symbols": [
+                        symbol.model_dump(
+                            mode="json",
+                            exclude=None if include_geometry else {"geometry"},
+                        )
+                        for symbol in library.symbols
+                        if q in f"{symbol.id} {symbol.title} {symbol.family}".casefold()
+                    ],
+                }
+                for library in libraries
+            ],
             "entries": [
                 i
                 for i in CATALOG
                 if q in f"{i['id']} {i['title']} {i['family']}".casefold()
-            ]
+            ],
         }
 
     def design(
@@ -324,6 +358,10 @@ class Panodraw:
                     if not isinstance(p, ProjectV2):
                         raise ValueError("V2_DECLARATIONS_REQUIRED")
                     data["declarations"] = cmd.value.model_dump(mode="json")
+                elif isinstance(cmd, SetSymbols):
+                    if not isinstance(p, ProjectV2):
+                        raise ValueError("V2_SYMBOLS_REQUIRED")
+                    data["symbols"] = cmd.value.model_dump(mode="json")
                 else:
                     temp = decode_project(json_bytes(materialize()))
                     generated = TEMPLATES[type(cmd)](temp, cmd.request)
@@ -333,7 +371,7 @@ class Panodraw:
                                 raise ValueError(f"TEMPLATE_ID_COLLISION {row['id']}")
                             tables[table][row["id"]] = row
             candidate = materialize()
-            if candidate["diagrams"]:
+            if candidate["diagrams"] or candidate["wires"] and candidate.get("symbols"):
                 preview = decode_project(json_bytes(candidate))
                 require_integrity(preview)
                 inspect_layout(make_scene(preview))

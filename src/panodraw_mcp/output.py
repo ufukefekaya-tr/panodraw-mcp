@@ -21,8 +21,16 @@ from reportlab.pdfgen.canvas import Canvas
 from .integrity import require_integrity
 from .model import Project, index
 from .project_codec import decode_project
-from .scene import Page, make_scene, snapshot, stroke_hits_box
+from .scene import (
+    Page,
+    layout_strokes,
+    make_scene,
+    shape_payload,
+    snapshot,
+    stroke_hits_box,
+)
 from .store import Workspace, digest, file_digest, json_bytes
+from .symbol_output import draw_shapes, inspect_shapes, visible, write_shapes
 from .typography import (
     FONT_FILES,
     FONT_PATH,
@@ -52,6 +60,9 @@ def engine_binding() -> dict:
         "reconciliation.py",
         "output.py",
         "scene.py",
+        "symbol_output.py",
+        "symbols.py",
+        "technical-symbols.json",
         "typography.py",
     )
     return {
@@ -119,6 +130,7 @@ def make_pdf(path: Path | BytesIO, pages: list[Page]):
             pdf.line(*(v * MM for xy in (stroke.a, stroke.b) for v in xy))
             if stroke.kind == "link":
                 pdf.setDash()
+        draw_shapes(pdf, page.shapes, MM)
         pdf.setLineWidth(0.25 * MM)
         for x, y in page.marks:
             pdf.circle(x * MM, y * MM, 0.75 * MM, stroke=1)
@@ -181,8 +193,11 @@ def make_dxf(path: Path, page: Page):
             ent.set_xdata(
                 APPID, [(1000, v) for v in (line.identity, line.start, line.end)]
             )
+    write_shapes(doc, msp, page.shapes)
     for x, y in page.marks:
-        msp.add_circle((x, y), 0.75, dxfattribs={"layer": LAYERS["symbol"]})
+        msp.add_circle(
+            (x, y), 0.75, dxfattribs={"layer": LAYERS["symbol"], "lineweight": 25}
+        )
     for label in page.labels:
         msp.add_text(
             label.text,
@@ -371,24 +386,28 @@ def inspect_dxf(path: Path, page: Page):
     labels = Counter()
     marks = Counter()
     symbols = Counter()
+    refs = []
+    known = {
+        **{layer: {"LINE"} for layer in LAYERS.values()},
+        LAYERS["symbol"]: {"LINE", "CIRCLE"},
+        "PD_LABELS": {"TEXT"},
+    }
     for font, font_path in FONT_FILES.items():
         if doc.styles.get(dxf_style(font)).dxf.font != font_path.name:
             raise ValueError(f"DXF_TEXT_FONT_MISMATCH {path.name}")
     for e in doc.modelspace():
-        layer = doc.layers.get(e.dxf.layer)
-        visible = not (
-            layer.is_off()
-            or layer.is_frozen()
-            or not layer.dxf.get("plot", 1)
-            or e.dxf.get("invisible", 0)
-            or e.transparency > 0.75
-        )
+        if e.dxftype() == "INSERT":
+            refs.append(e)
+            continue
+        plotted = visible(doc, e)
+        if e.dxftype() not in known.get(e.dxf.layer, ()):
+            raise ValueError(f"DXF_UNEXPECTED_PLOTTED_ENTITY {path.name}")
         if e.dxftype() == "LINE" and e.dxf.layer in LAYERS.values():
             kind = next(k for k, v in LAYERS.items() if v == e.dxf.layer)
             if e.dxf.lineweight != pen(kind):
                 raise ValueError(f"DXF_PEN_MISMATCH {path.name}")
         if e.dxf.layer in (LAYERS["wire"], LAYERS["link"], LAYERS["terminal"]):
-            if e.dxftype() != "LINE" or not visible or not e.has_xdata(APPID):
+            if e.dxftype() != "LINE" or not plotted or not e.has_xdata(APPID):
                 raise ValueError(f"DXF_NONCONDUCTOR_OR_HIDDEN {path.name}")
             expected_type = (
                 "PD_CABLE_LINK" if e.dxf.layer == LAYERS["link"] else "CONTINUOUS"
@@ -401,7 +420,7 @@ def inspect_dxf(path: Path, page: Page):
         if (
             e.dxftype() == "LINE"
             and e.dxf.layer in (LAYERS["symbol"], LAYERS["frame"])
-            and visible
+            and plotted
         ):
             tags = (
                 tuple(t.value for t in e.get_xdata(APPID) if t.code == 1000)
@@ -411,7 +430,7 @@ def inspect_dxf(path: Path, page: Page):
             symbols[
                 (e.dxf.layer, tags, segment(tuple(e.dxf.start), tuple(e.dxf.end)))
             ] += 1
-        if e.dxftype() == "TEXT" and e.dxf.layer == "PD_LABELS" and visible:
+        if e.dxftype() == "TEXT" and e.dxf.layer == "PD_LABELS" and plotted:
             labels[
                 (
                     e.dxf.text,
@@ -421,10 +440,13 @@ def inspect_dxf(path: Path, page: Page):
                     e.dxf.style,
                 )
             ] += 1
-        if e.dxftype() == "CIRCLE" and e.dxf.layer == LAYERS["symbol"] and visible:
+        if e.dxftype() == "CIRCLE" and e.dxf.layer == LAYERS["symbol"] and plotted:
+            if e.dxf.lineweight != 25:
+                raise ValueError(f"DXF_PORT_MARK_PEN_MISMATCH {path.name}")
             marks[
                 (coord(e.dxf.center.x), coord(e.dxf.center.y), coord(e.dxf.radius))
             ] += 1
+    inspect_shapes(doc, refs, page.shapes, path.name)
     if actual != expected:
         raise ValueError(f"DXF_CONDUCTOR_MISMATCH {path.name}")
     if symbols != Counter(
@@ -621,6 +643,16 @@ def inspect_layout(pages: list[Page]):
     for page in pages:
         check_contacts(page)
         boxes = []
+        ink_strokes = list(layout_strokes(page)) if page.composed else []
+        for symbol in page.shapes:
+            if any(
+                not 9 <= x <= page.width - 9 or not 35 <= y <= page.height - 9
+                for segment in symbol.bounds_for_layout()
+                for x, y in segment
+            ):
+                raise ValueError(
+                    f"PRINT_SYMBOL_OUTSIDE_PROFILE {page.ordinal} {symbol.identity}"
+                )
         for label in page.labels:
             width = measure(label.text, label.size, label.width, page.font)
             box = (
@@ -649,7 +681,7 @@ def inspect_layout(pages: list[Page]):
                     )
             if page.composed and label.x >= 17 and label.y >= 40:
                 ink = label.x, label.y - 0.5, label.x + width, label.y + label.size
-                if any(stroke_hits_box(stroke, ink) for stroke in page.strokes):
+                if any(stroke_hits_box(stroke, ink) for stroke in ink_strokes):
                     raise ValueError(
                         f"PRINT_LABEL_INTERSECTS_SCHEMATIC {page.ordinal} {label.text}"
                     )
@@ -730,6 +762,7 @@ def inspect_outputs(folder: Path, project: Project) -> dict:
                             vars(line) for line in page.strokes if line.kind != "frame"
                         ],
                         "ports": page.marks,
+                        "shapes": [shape_payload(shape) for shape in page.shapes],
                     }
                 )
             )

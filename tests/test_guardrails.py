@@ -93,18 +93,15 @@ def test_rehashed_invisible_artifacts_are_rejected(active, kind):
     else:
         name = "TECHNICAL/sheet-0001.dxf"
         doc = ezdxf.readfile(folder / name)
-        msp = doc.modelspace()
-        msp.delete_entity(
-            next(
-                e for e in msp if e.dxftype() == "LINE" and e.dxf.layer == "PD_SYMBOLS"
-            )
-        )
+        ref = next(e for e in doc.modelspace() if e.dxftype() == "INSERT")
+        block = doc.blocks.get(ref.dxf.name)
+        block.delete_entity(next(iter(block)))
         doc.saveas(folder / name)
     manifest_path = folder / "manifest.json"
     manifest = json.loads(manifest_path.read_bytes())
     manifest["artifacts"][name] = file_digest(folder / name)
     manifest_path.write_bytes(json_bytes(manifest))
     with pytest.raises(
-        ValueError, match="PDF_RECOMPILED_BYTES_MISMATCH|DXF_SYMBOL_MISMATCH"
+        ValueError, match="PDF_RECOMPILED_BYTES_MISMATCH|DXF_SYMBOL_BLOCK_MISMATCH"
     ):
         call("verify", project_id="demo-panel", build_id="tamper")
