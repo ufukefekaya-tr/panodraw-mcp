@@ -16,11 +16,6 @@ def text(c, tr, en):
     return tr if c.project.profile.language == "tr" else en
 
 
-def owner_label(c, port_id):
-    p = c.get("ports", port_id)
-    return c.get("devices", p.device).tag
-
-
 def mark_function(c, left, right, role):
     c.relations.append((c.point(left), c.point(right), role))
 
@@ -31,7 +26,66 @@ def coil_shape(c, d, top, bottom, x, role):
     c.shape(d, role, (x, bottom + 6), (x, bottom))
 
 
-def relay(c, r, y):
+def vertical_terminal(c, key, x, y):
+    terminal = c.get("terminals", key)
+    a, b = terminal.inner, terminal.outer
+    c.port(a, (x, y + 2.5))
+    c.port(b, (x, y - 2.5))
+    c.lines((x, y + 2.5), (x, y - 2.5), kind="terminal", identity=key, start=a, end=b)
+    c.terminals.add(key)
+    c.label(
+        (x + 2.5, y - 1),
+        f"{c.get('strips', terminal.strip).tag}:{terminal.position}",
+        23,
+    )
+    return a, b
+
+
+def lead(c, a, b, x, y, width=23):
+    c.wire(a, b, caption=(x + 2.5, y), width=width, stacked=True)
+
+
+def plc_bank(c, group):
+    branches = [item[1] for item in group]
+    channels = [c.get("channels", b.channel) for b in branches]
+    plc = c.owner(*(ch.port for ch in channels), kind={"plc"})
+    outputs = isinstance(group[0][0], RelayDiagram)
+    role = "plc_do" if outputs else "plc_input"
+    step = 384 / len(branches)
+    common_points = set()
+    c.box(plc, role, 18, 222, 402, 251)
+    c.shape(plc, role, (18, 241), (402, 241))
+    c.label(
+        (22, 244),
+        f"{plc.tag}    {plc.model or plc.description or ''}    /    {channels[0].direction}",
+        350,
+        size=3.25,
+    )
+    previous_contact = None
+    for i, (branch, channel) in enumerate(zip(branches, channels, strict=True)):
+        if i:
+            cut = 18 + i * step
+            c.shape(plc, role, (cut, 222), (cut, 241))
+        c.anchors = {}
+        c.control_channels.add(channel.id)
+        x = 18 + (i + 0.5) * step - 48
+        pin = x + (16 if outputs else 68)
+        address = channel.address or c.get("ports", channel.port).label
+        c.port(channel.port, (pin, 222))
+        c.label((x + 5, 233), address, 55, size=3.5)
+        c.label((x + 5, 226), channel.name, 84, size=2.8)
+        if outputs:
+            if branch.common and branch.common not in common_points:
+                c.owner(channel.port, branch.common, kind={"plc"})
+                c.port(branch.common, (x + 81, 251))
+                c.label((x + 75, 244), c.get("ports", branch.common).label, 18)
+                common_points.add(branch.common)
+            previous_contact = relay(c, branch, channel, x, previous_contact)
+        else:
+            field(c, branch, channel, x)
+
+
+def relay(c, r, channel, x, previous):
     coil = c.path(r.coil, {"coil"})
     contact = c.path(r.contact, {"normally_open"})
     d = c.owner(
@@ -42,125 +96,104 @@ def relay(c, r, y):
         r.unused_contact,
         kind={"relay", "contactor"},
     )
-    channel = c.get("channels", r.channel)
-    c.control_channels.add(channel.id)
     if channel.direction != "DO":
         raise ValueError(f"DIAGRAM_NEEDS_DO {channel.id}")
-    plc = c.owner(channel.port, r.common, kind={"plc"})
     coil_in = coil.a if c.has_wire(r.feed, coil.a) else coil.b
     coil_out = coil.b if coil_in == coil.a else coil.a
     common = contact.a if c.has_wire(coil_in, contact.a) else contact.b
     switched = contact.b if common == contact.a else contact.a
-    switched_y = y - 34
+    a, b, ret = x + 16, x + 46, x + 72
 
-    c.port(r.feed, (29, y), (20, y + 10), show_owner=True)
-    a, b = c.contact(coil, 142, 158, y, a=coil_in)
-    c.label(
-        (112, y + 13),
-        f"{d.tag}  {text(c, 'Arayüz rölesi / Bobin', 'Interface relay / Coil')}",
-        90,
-        size=3.0,
-    )
-    c.label((132, y - 8), c.get("ports", a).label, 22)
-    c.label((156, y - 8), c.get("ports", b).label, 22)
-
-    c.box(plc, "plc_do", 300, y - 19, 398, y + 14)
-    c.port(channel.port, (300, y), mark=True)
-    c.label(
-        (308, y + 6),
-        f"{plc.tag}  DO  {channel.address or c.get('ports', channel.port).label}",
-        84,
-        size=3.0,
-    )
-    c.label((308, y - 8), channel.name, 86)
-    if r.common:
-        c.port(r.common, (385, y - 19))
-        c.label((366, y - 15), c.get("ports", r.common).label, 24)
-    c.wire(r.feed, coil_in, caption=(49, y + 3))
-    c.wire(coil_out, channel.port, caption=(181, y + 3))
-
-    if r.unused_contact:
-        c.port(common, (142, switched_y))
-        c.port(switched, (158, switched_y))
-        c.open_port(r.unused_contact, (158, switched_y - 12), (162, switched_y - 15))
-        c.shape(d, "changeover_arm", (142, switched_y), (157.25, switched_y - 12))
-        c.paths.add(contact.id)
-    else:
-        c.contact(contact, 142, 158, switched_y, a=common)
-    c.label((106, switched_y + 8), d.tag, 31)
-    c.label((132, switched_y - 8), c.get("ports", common).label, 19)
-    c.label((155, switched_y + 5), c.get("ports", switched).label, 20)
-    c.wire(coil_in, common, caption=(118, y - 19), width=23)
-    mark_function(c, (150, y), (150, switched_y), "R")
-
-    terminal_in, terminal_out = c.terminal(r.outlet, 264, switched_y)
-    c.wire(switched, terminal_in, caption=(181, switched_y + 3))
-    if r.load_kind is None:
-        c.assert_open(terminal_out)
-        c.label(
-            (281, switched_y + 1), text(c, "Saha ucu açık", "Field terminal open"), 85
+    c.port(coil_out, (a, 193))
+    c.port(coil_in, (a, 171))
+    c.paths.add(coil.id)
+    coil_shape(c, d, 193, 171, a, "coil")
+    c.label((a + 8, 181), d.tag, 19, size=3)
+    c.label((a + 3, 191), c.get("ports", coil_out).label, 13)
+    c.label((a + 3, 173), c.get("ports", coil_in).label, 13)
+    lead(c, channel.port, coil_out, a, 207)
+    if previous and previous[0] == r.feed:
+        # Continue the actual physical jumper, without duplicating its source port.
+        c.anchors[r.feed] = previous[1]
+        c.wire(
+            r.feed,
+            coil_in,
+            (previous[1][0], 165),
+            (x + 2, 165),
+            (x + 2, 171),
+            caption=(x - 23, 168),
+            width=23,
         )
-        return
+    else:
+        c.port(r.feed, (b, 205), (b + 3, 209), show_owner=True)
+        c.wire(r.feed, coil_in, (b, 171), caption=(b + 3, 191), width=30)
+
+    c.port(common, (b, 151))
+    c.port(switched, (b, 132))
+    c.paths.add(contact.id)
+    c.wire(coil_in, common, (a, 151), caption=(a + 2, 154.5), width=25)
+    c.label((b - 9, 153), c.get("ports", common).label, 9)
+    c.label((b + 3, 132), c.get("ports", switched).label, 9)
+    if r.unused_contact:
+        c.open_port(r.unused_contact, (b - 10, 132), (b - 17, 131))
+        c.shape(d, "changeover_arm", (b, 151), (b - 10, 132.75))
+    else:
+        c.shape(d, "normally_open", (b, 151), (b - 8, 133))
+    c.label((b - 29, 141), d.tag, 18, size=3)
+    mark_function(c, (a, 182), (b, 142), "R")
+
+    inner, outer = vertical_terminal(c, r.outlet, b, 107)
+    lead(c, switched, inner, b, 122)
+    if r.load_kind is None:
+        c.assert_open(outer)
+        c.label((b - 20, 92), text(c, "Saha ucu açık", "Field terminal open"), 47)
+        return common, (b, 151)
     if not (r.load_ports and r.return_terminal and r.return_source):
         raise ValueError(f"DIAGRAM_LOAD_NEEDS_TWO_COMPLETE_PATHS {d.id}")
     load = c.owner(*r.load_ports, kind={"load"})
     c.control_symbols.add(load.id)
-    low = switched_y - 28
     load_in, load_out = r.load_ports
-    c.port(load_in, (350, switched_y))
-    c.port(load_out, (350, low))
-    return_in, return_out = c.terminal(r.return_terminal, 264, low)
-    c.port(r.return_source, (29, low), (20, low + 8), show_owner=True)
-    c.wire(terminal_out, load_in, caption=(276, switched_y + 3), width=69)
-    c.wire(load_out, return_out, caption=(276, low + 3), width=69)
-    c.wire(return_in, r.return_source, caption=(76, low + 3))
+    c.port(r.return_source, (ret, 149), (ret - 7, 156), show_owner=True)
+    rin, rout = vertical_terminal(c, r.return_terminal, ret, 107)
+    lead(c, r.return_source, rin, ret, 129)
+    c.port(load_in, (b, 71))
+    c.port(load_out, (ret, 71))
+    lead(c, outer, load_in, b, 93)
+    lead(c, rout, load_out, ret, 93)
+    mid = (b + ret) / 2
     if r.load_kind == "solenoid":
-        coil_shape(c, load, switched_y, low, 350, "solenoid")
-        c.shape(load, "solenoid_actuator", (345, low + 6), (355, switched_y - 6))
+        c.box(load, "solenoid", mid - 7, 66, mid + 7, 76)
+        c.shape(load, "solenoid_actuator", (mid - 7, 66), (mid + 7, 76))
+        radius = 7
         role = text(c, "Valf bobini", "Solenoid")
     else:
-        mid = (switched_y + low) / 2
-        c.circle(load, "indicator", 350, mid, 7)
-        c.shape(load, "indicator", (350, switched_y), (350, mid + 7))
-        c.shape(load, "indicator", (350, mid - 7), (350, low))
+        radius = 6
+        c.circle(load, "indicator", mid, 71, radius)
         for sign in (-1, 1):
             c.shape(
                 load,
                 "indicator",
-                (345.05, mid + sign * 4.95),
-                (354.95, mid - sign * 4.95),
+                (mid - 4.24, 71 + sign * 4.24),
+                (mid + 4.24, 71 - sign * 4.24),
             )
-        role = text(c, "İkaz", "Indicator")
-    c.label((363, switched_y - 9), load.tag, 38, size=3)
-    c.label((363, switched_y - 16), role, 38)
+        role = text(c, "İkaz lambası", "Indicator")
+    c.shape(load, "load_lead", (b, 71), (mid - radius, 71))
+    c.shape(load, "load_lead", (mid + radius, 71), (ret, 71))
+    c.label((b - 5, 55), f"{load.tag}   {role}", 53, size=3.15)
+    return common, (b, 151)
 
 
-def field(c, branch, y):
-    channel = c.get("channels", branch.channel)
-    c.control_channels.add(channel.id)
+def field(c, branch, channel, x):
     if channel.direction not in {"DI", "AI"}:
         raise ValueError(f"DIAGRAM_NEEDS_INPUT {channel.id}")
-    plc = c.owner(channel.port, kind={"plc"})
-    x_pin, x_terminal = 102, 167
-    signal_y = y - 23
-    outside, inside = c.terminal(
-        branch.signal_terminal, x_terminal, signal_y, outer_first=True
-    )
-    c.box(plc, "plc_input", 297, signal_y - 17, 397, signal_y + 20)
-    c.port(channel.port, (297, signal_y))
-    c.label(
-        (306, signal_y + 10),
-        f"{plc.tag}  {channel.direction}  {channel.address or c.get('ports', channel.port).label}",
-        85,
-        size=3,
-    )
-    c.label((306, signal_y - 6), channel.name, 86)
-    c.wire(inside, channel.port, caption=(202, signal_y + 4))
+    signal = x + 68
+    inside, outside = vertical_terminal(c, branch.signal_terminal, signal, 154)
+    lead(c, channel.port, inside, signal, 184)
     if branch.device_kind == "open":
         if branch.signal or branch.supply or branch.return_supply:
             raise ValueError("OPEN_INPUT_HAS_FIELD_DEVICE")
         c.assert_open(outside)
-        c.label((43, signal_y + 2), text(c, "Saha ucu açık", "Field terminal open"), 95)
+        c.label((signal - 31, 139), text(c, "Saha ucu açık", "Field terminal open"), 53)
         return
     if not branch.signal or not branch.supply:
         raise ValueError(f"FIELD_DIAGRAM_NEEDS_SIGNAL_AND_SUPPLY {channel.id}")
@@ -172,10 +205,21 @@ def field(c, branch, y):
     c.control_symbols.add(d.id)
     if sensor != bool(branch.return_supply):
         raise ValueError(f"FIELD_DIAGRAM_SUPPLY_COUNT {d.id}")
-    c.box(d, "field_sensor" if sensor else "field_control", 27, y - 57, x_pin, y + 8)
-    c.port(branch.signal, (x_pin, signal_y))
-    c.wire(branch.signal, outside, caption=(113, signal_y + 3), width=48)
-    c.label((31, y + 14), d.tag, 62, size=3)
+    c.port(branch.signal, (signal, 105))
+    lead(c, outside, branch.signal, signal, 133)
+    for supply, pin in ((branch.supply, x + 10), (branch.return_supply, x + 39)):
+        if supply is None:
+            continue
+        c.port(supply.feed, (pin, 203), (pin - 5, 209), show_owner=True)
+        inner, outer = vertical_terminal(c, supply.terminal, pin, 154)
+        lead(c, supply.feed, inner, pin, 180)
+        c.port(supply.port, (pin, 105))
+        lead(c, outer, supply.port, pin, 133)
+    c.box(d, "field_sensor" if sensor else "field_control", x + 3, 71, x + 79, 105)
+    c.label((x + 6, 98), "+24 V", 22)
+    if sensor:
+        c.label((x + 36, 98), "0 V", 18)
+    c.label((signal - 4, 98), "OUT" if sensor else text(c, "Sinyal", "Signal"), 16)
     label = {
         "pnp_no": "PNP NO",
         "pulse_sensor": text(c, "Metraj darbesi", "Meter pulse"),
@@ -183,69 +227,47 @@ def field(c, branch, y):
         "pushbutton": text(c, "Buton", "Pushbutton"),
         "stop_contact": text(c, "Acil stop izleme", "Emergency stop indication"),
     }[branch.device_kind]
-    c.label((36, y - 44), label, 57)
-    c.label((78, signal_y - 4), "OUT" if sensor else text(c, "Sinyal", "Signal"), 24)
-    for supply, level, role in (
-        (branch.supply, y, "+24 V"),
-        (branch.return_supply, y - 49, "0 V"),
-    ):
-        if supply is None:
-            continue
-        c.port(supply.port, (x_pin, level))
-        outer, inner = c.terminal(supply.terminal, x_terminal, level, outer_first=True)
-        c.port(supply.feed, (268, level), (273, level + 4), show_owner=True)
-        c.label((78, level - 4), role, 24)
-        c.wire(supply.port, outer, caption=(110, level + 3), width=52)
-        c.wire(inner, supply.feed, caption=(194, level + 3))
+    c.label((x + 6, 60), f"{d.tag}    {label}", 81, size=3.1)
     if branch.device_kind == "pnp_no":
-        # Functional sensor mark. The draft does not assign the actual transistor pinout.
-        c.shape(d, "pnp_function", (53, y - 6), (53, y - 24))
-        c.shape(d, "pnp_function", (53, y - 10), (65, y - 5))
-        c.shape(d, "pnp_function", (63, y - 3.4), (58, y - 7.92), (64, y - 8.7))
-        c.shape(d, "pnp_function", (53, y - 20), (65, y - 25))
+        c.shape(d, "pnp_function", (x + 34, 94), (x + 34, 76))
+        c.shape(d, "pnp_function", (x + 34, 90), (x + 46, 95))
+        c.shape(d, "pnp_function", (x + 44, 96), (x + 39, 92.08), (x + 45, 91.3))
+        c.shape(d, "pnp_function", (x + 34, 80), (x + 46, 75))
     elif branch.device_kind == "pulse_sensor":
         c.shape(
             d,
             "pulse_function",
-            (44, y - 26),
-            (50, y - 26),
-            (50, y - 11),
-            (63, y - 11),
-            (63, y - 26),
-            (70, y - 26),
+            (x + 25, 78),
+            (x + 31, 78),
+            (x + 31, 92),
+            (x + 44, 92),
+            (x + 44, 78),
+            (x + 51, 78),
         )
     elif not sensor:
-        c.shape(
-            d,
-            "manual_actuator",
-            (42, y - 12),
-            (66, y - 12),
-            (66, y - 16),
-            (42, y - 16),
-            (42, y - 12),
-        )
-        for level in range(17, 28, 4):
-            c.shape(d, "manual_actuator", (54, y - level), (54, y - level - 2))
+        c.box(d, "manual_actuator", x + 29, 89, x + 49, 93)
+        for level in range(86, 75, -4):
+            c.shape(d, "manual_actuator", (x + 39, level), (x + 39, level - 2))
         c.label(
-            (34, y - 51), text(c, "Kontak tipi belirsiz", "Contact state unknown"), 61
+            (x + 6, 53), text(c, "Kontak tipi belirsiz", "Contact state unknown"), 80
         )
 
 
-def paired(c, diagram):
+def paired(c, diagram, top):
     left = c.owner(*diagram.left_ports, kind={"plc", "drive", "network", "custom"})
     right = c.owner(*diagram.right_ports, kind={"drive", "load", "network", "custom"})
-    c.device_caption((31, 237), left, "", 117)
-    c.device_caption((314, 237), right, "", 91)
+    c.device_caption((31, top), left, "", 117)
+    c.device_caption((314, top), right, "", 91)
     if diagram.rating:
-        c.label((314, 223), diagram.rating, 91)
+        c.label((314, top - 12), diagram.rating, 91)
     if diagram.right_kind == "resistor":
         c.control_symbols.add(right.id)
-    c.box(left, "paired_device", 30, 110, 121, 219)
+    c.box(left, "paired_device", 30, top - 90, 121, top - 19)
     if diagram.right_kind == "resistor":
-        coil_shape(c, right, 200, 134, 351, "braking_resistor")
+        coil_shape(c, right, top - 35, top - 73, 351, "braking_resistor")
     else:
-        c.box(right, "paired_device", 306, 110, 394, 219)
-    for i, y in enumerate((200, 134)):
+        c.box(right, "paired_device", 306, top - 90, 394, top - 19)
+    for i, y in enumerate((top - 35, top - 73)):
         a, b = diagram.left_ports[i], diagram.right_ports[i]
         c.port(a, (121, y), (86, y + 5))
         c.port(
@@ -261,17 +283,18 @@ def paired(c, diagram):
             c.wire(a, b, caption=(162, y + 4))
 
 
-def distribution(c, diagram):
+def distribution(c, diagram, top):
     for row, chain in enumerate(diagram.chains):
         if len(chain) < 2:
             raise ValueError(f"DIAGRAM_NEEDS_TERMINAL_CHAIN {diagram.id}")
-        y = 225 - row * 49
-        spacing = 330 / (len(chain) - 1)
+        y = top - row * 47
+        origin = 65 if diagram.crosslinks else 44
+        spacing = (368 - origin) / (len(chain) - 1)
         if spacing < 22:
             raise ValueError(f"TERMINAL_CHAIN_EXCEEDS_SHEET {diagram.id}")
         for i, terminal in enumerate(chain):
             t = c.get("terminals", terminal)
-            x = 44 + i * spacing
+            x = origin + i * spacing
             c.port(t.inner, (x, y))
             c.port(t.outer, (x, y - 15))
             c.lines(
@@ -293,14 +316,14 @@ def distribution(c, diagram):
         a, b = c.get("terminals", a).inner, c.get("terminals", b).inner
         ax, ay = c.anchors[a]
         bx, by = c.anchors[b]
-        lane = min(ax, bx) - 15 - step * 5
+        lane = min(ax, bx) - 36 - step * 5
         c.wire(
             a,
             b,
             (lane, ay),
             (lane, by),
-            caption=(min(ax, bx) + 15, (ay + by) / 2),
-            width=55,
+            caption=(lane + 2.5, (ay + by) / 2 - 6),
+            width=29,
         )
 
 
@@ -346,8 +369,10 @@ def supply(c, d):
         (d.return_port, d.return_terminal, 145),
     ):
         c.port(port, (282, y), (245, y + 4))
-        inner, _ = c.terminal(terminal, 357, y)
-        c.wire(port, inner, caption=(302, y + 3), width=50)
+        inner, outer = c.terminal(terminal, 348, y)
+        c.reserve_references(inner, (305, y - 7), (305, y - 13))
+        c.reserve_references(outer, (363, y - 7), (363, y - 13))
+        c.wire(port, inner, caption=(302, y + 3), width=41)
 
 
 def dc_consumers(c, diagram):
@@ -357,33 +382,38 @@ def dc_consumers(c, diagram):
         y = 232 - i * 68
         if not 1 <= len(group) <= 5:
             raise ValueError(f"DC_DEVICE_PORT_GROUP_EXCEEDS_SHEET {d.id}")
-        c.box(d, "dc_device", 280, y - 55, 397, y + 3)
+        bottom = y - 22 - (len(group) - 1) * 8.5
+        c.box(d, "dc_device", 280, bottom, 397, y + 3)
+        c.shape(d, "dc_device", (280, y - 10), (397, y - 10))
         c.label((289, y - 6), d.tag, 34, size=3)
         description = d.model or d.description
         if description:
             c.label((321, y - 6), description, 73)
         for j, row in enumerate(group):
             pos = y - 15 - j * 8.5
-            c.port(row.feed, (32, pos), (20, pos + 3), show_owner=True)
-            c.port(row.port, (280, pos), (290, pos))
+            c.port(row.feed, (126, pos), (94, pos - 1), show_owner=True)
+            c.reserve_references(row.feed, (21, pos - 1), (56, pos - 1))
+            c.port(row.port, (280, pos), (290, pos - 1))
+            c.reserve_references(row.port, (252, pos + 2), (222, pos + 2))
             if row.designation:
-                c.label((332, pos), row.designation, 61)
-            c.wire(row.feed, row.port, caption=(112, pos + 3))
+                c.label((332, pos - 1), row.designation, 61)
+            c.wire(row.feed, row.port, caption=(153, pos + 2))
 
 
-def draw_controls(c, diagram):
-    if isinstance(diagram, RelayDiagram):
-        for row, branch in enumerate(diagram.circuits):
-            c.anchors = {}
-            relay(c, branch, 226 - row * 108)
-    elif isinstance(diagram, FieldDiagram):
-        for row, branch in enumerate(diagram.circuits):
-            c.anchors = {}
-            field(c, branch, 220 - row * 100)
+def draw_controls(c, group):
+    diagram = group[0][0]
+    if isinstance(diagram, (RelayDiagram, FieldDiagram)):
+        plc_bank(c, group)
     elif isinstance(diagram, PairDiagram):
-        paired(c, diagram)
+        for i, (item, _) in enumerate(group):
+            c.anchors = {}
+            paired(c, item, 244 - i * 101)
     elif isinstance(diagram, DistributionDiagram):
-        distribution(c, diagram)
+        row = 0
+        for item, _ in group:
+            c.anchors = {}
+            distribution(c, item, 225 - row * 47)
+            row += len(item.chains)
     elif isinstance(diagram, SupplyDiagram):
         supply(c, diagram)
     elif isinstance(diagram, DCConsumers):

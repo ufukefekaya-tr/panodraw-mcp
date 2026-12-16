@@ -12,7 +12,7 @@ from .store import Workspace, atomic_write, digest, json_bytes, slug
 
 
 class ViewEvidence(Record):
-    profile: Literal["TECHNICAL", "SIMPLE"]
+    profile: Literal["TECHNICAL"]
     page: Annotated[int, Field(ge=1)]
     pdf_sha256: Digest
     dxf_sha256: Digest
@@ -241,8 +241,8 @@ def _decide(
         workspace, project_id, candidate["build_id"], decision.manifest_sha256
     )
     opened = {(item.profile, item.page) for item in decision.opened}
-    if {view for view, _ in opened} != {"TECHNICAL", "SIMPLE"}:
-        raise ValueError("REVIEW_REQUIRES_BOTH_PDF_DXF_PROFILES")
+    if not opened:
+        raise ValueError("REVIEW_REQUIRES_TECHNICAL_PDF_DXF")
     if decision.verdict == "ACCEPT" and state["goal"].get("coverage") == "all_sheets":
         expected = {
             (view, page)

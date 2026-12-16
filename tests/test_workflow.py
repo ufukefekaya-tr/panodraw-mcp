@@ -27,10 +27,9 @@ def test_build_determinism_and_verified_revision(active):
     assert a["profiles"] == b["profiles"]
     assert a["profiles"]["TECHNICAL"]["wires"] == 18
     assert a["profiles"]["TECHNICAL"]["pdf_links"] > 0
-    assert (
-        a["profiles"]["TECHNICAL"]["scene_sha256"]
-        != a["profiles"]["SIMPLE"]["scene_sha256"]
-    )
+    assert set(a["profiles"]) == {"TECHNICAL"}
+    assert set(call("drawing", project_id="demo-panel")["profiles"]) == {"TECHNICAL"}
+    assert all(not path.startswith("SIMPLE/") for path in a["artifacts"])
     assert call("verify", project_id="demo-panel", build_id="first")["current"]
     assert (
         call("connectivity", project_id="demo-panel", start="s-out", end="di")["path"][

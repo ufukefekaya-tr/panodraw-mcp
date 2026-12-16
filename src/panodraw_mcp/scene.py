@@ -6,7 +6,7 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 
 from .model import Project, index
-from .typography import FONT, TECHNICAL_FONT, drawing_font, text_width, wrap
+from .typography import TECHNICAL_FONT, drawing_font, text_width, wrap
 
 
 @dataclass
@@ -42,7 +42,7 @@ class Page:
     marks: list[tuple[float, float]] = field(default_factory=list)
     labels: list[Label] = field(default_factory=list)
     composed: bool = False
-    font: str = FONT
+    font: str = TECHNICAL_FONT
     view: str = "TECHNICAL"
 
 
@@ -88,19 +88,20 @@ def circuit_paths(wires, terminals, device_paths, port_order):
         yield path
 
 
-def make_scene(p: Project, view: str) -> list[Page]:
-    font = TECHNICAL_FONT if view == "TECHNICAL" else FONT
-    with drawing_font(font):
-        return _make_scene(p, view, font)
+def make_scene(p: Project, view: str = "TECHNICAL") -> list[Page]:
+    if view != "TECHNICAL":
+        raise ValueError("TECHNICAL_PROFILE_REQUIRED")
+    with drawing_font(TECHNICAL_FONT):
+        return _make_scene(p)
 
 
-def _make_scene(p: Project, view: str, font: str) -> list[Page]:
+def _make_scene(p: Project) -> list[Page]:
     from .document import decorate
 
     width, height = (420, 297) if p.profile.paper == "A3" else (297, 210)
-    pitch = 32 if view == "TECHNICAL" else 28
+    pitch = 32
     left, right = 50, width - 50
-    per_row = max(1, int((right - left) // (106 if view == "TECHNICAL" else 120)))
+    per_row = max(1, int((right - left) // 106))
     per_sheet = int((height - 76) // pitch)
     functions = index(p, "functions")
     ports = index(p, "ports")
@@ -119,12 +120,13 @@ def _make_scene(p: Project, view: str, font: str) -> list[Page]:
     drawn_bridges = set()
     relations = []
     reference_tags = {}
+    reference_slots = {}
     used = set()
     if p.diagrams:
         from .diagrams import Composition
 
-        composer = Composition(p, (width, height), occurrences, view)
-        for diagram in sorted(p.diagrams, key=lambda d: d.id):
+        composer = Composition(p, (width, height), occurrences)
+        for diagram in composer.sheet_groups():
             page, bridges, functional_refs = composer.draw(diagram, len(pages) + 1)
             pages.append(page)
             drawn_bridges.update(bridges)
@@ -134,6 +136,7 @@ def _make_scene(p: Project, view: str, font: str) -> list[Page]:
             )
         used = composer.used
         reference_tags = composer.reference_tags
+        reference_slots = composer.reference_slots
     if p.profile.require_functional_controls:
         control_coverage(p, composer if p.diagrams else None, drawn_bridges)
     groups = defaultdict(list)
@@ -220,7 +223,6 @@ def _make_scene(p: Project, view: str, font: str) -> list[Page]:
                             x1,
                             y,
                             True,
-                            view,
                             ports,
                             devs,
                             by_port,
@@ -238,7 +240,6 @@ def _make_scene(p: Project, view: str, font: str) -> list[Page]:
                             x2,
                             y,
                             False,
-                            view,
                             ports,
                             devs,
                             by_port,
@@ -261,7 +262,18 @@ def _make_scene(p: Project, view: str, font: str) -> list[Page]:
 
     for a, b, role in relations:
         pair(a, b, role)
-    for locations in occurrences.values():
+    local_tags = {}
+    terminal_tags = {}
+    # Resolve continuations to individual terminals even when two targets
+    # occupy the same grid cell. The zone on its own is ambiguous in a PLC bank.
+    for port_id, locations in occurrences.items():
+        if len(locations) > 1 and port_id in by_port:
+            terminal = terminals[by_port[port_id]]
+            for location in locations:
+                if pages[location[0] - 1].composed:
+                    local_tags[location] = f":{terminal.position}"
+                    side = "IN" if port_id == terminal.inner else "OUT"
+                    terminal_tags[location] = f":{terminal.position} {side}"
         ordered = sorted(set(locations))
         for a, b in zip(ordered, ordered[1:], strict=False):
             pair(a, b, "W")
@@ -290,7 +302,7 @@ def _make_scene(p: Project, view: str, font: str) -> list[Page]:
                 p.profile.columns - 1,
                 max(0, int((target_x - 9) / (width - 18) * p.profile.columns)),
             )
-            row = min(4, max(0, int((height - 21 - target_y) / (height - 45) * 5)))
+            row = min(4, max(0, int((height - 21 - target_y) / (height - 60) * 5)))
             page = pages[page_no - 1]
             # Reference lanes sit under the connection and are independent of the endpoint caption.
             offset = -55 if x >= width / 2 else 3
@@ -298,18 +310,27 @@ def _make_scene(p: Project, view: str, font: str) -> list[Page]:
                 f"{prefix} /{target_no}.{chr(65 + row)}{col + p.profile.column_origin}"
             )
             alias = reference_tags.get((page_no, x, y)) or reference_tags.get(target)
+            origin = page_no, x, y
+            if prefix == "W":
+                if origin in reference_slots or target in reference_slots:
+                    alias = terminal_tags.get(origin, alias)
+                else:
+                    alias = local_tags.get(origin, alias)
             if alias:
                 text = f"{text} {alias}"
             anchor = (x + offset, y - 8 - i * 3.5)
-            if page.composed:
+            if origin in reference_slots:
+                slots = reference_slots[origin]
+                if i >= len(slots):
+                    raise ValueError(f"NO_REFERENCE_SLOT {page.family} {text}")
+                anchor = slots[i]
+            elif page.composed:
                 anchor = place_reference(page, x, y, text)
             page.labels.append(
                 Label(*anchor, text, 2.5, 52, target_no, (target_x, target_y), (x, y))
             )
     for page in pages:
-        page.font = font
-        page.view = view
-        decorate(p, page, len(pages), view)
+        decorate(p, page, len(pages))
     return pages
 
 
@@ -379,7 +400,7 @@ def place_reference(page, x, y, text):
             if not (
                 17 < box[0]
                 and box[2] < page.width - 10
-                and 25 < box[1]
+                and 40 < box[1]
                 and box[3] < page.height - 40
             ):
                 continue
@@ -427,7 +448,6 @@ def add_endpoint(
     x,
     y,
     begin,
-    view,
     ports,
     devices,
     by_port,
@@ -449,31 +469,13 @@ def add_endpoint(
         alias = "IN" if port_id == t.inner else "OUT"
     elif channel:
         alias = channel.address or port.label
-    suffix = (
-        f" {alias}"
-        if (
-            view == "TECHNICAL"
-            or channel
-            or port_id in by_port
-            or port.interface
-            or device.kind == "drive"
-            or port.role == "pe"
-        )
-        else ""
-    )
+    suffix = f" {alias}"
     at = x - 39 if begin else x + 3
     endpoint_lines = wrap(tag + suffix, 3, 39)
     if len(endpoint_lines) > 2:
         raise ValueError(f"ENDPOINT_TAG_REQUIRES_SHORTER_NAME {port_id}")
     for i, line in enumerate(reversed(endpoint_lines)):
         page.labels.append(Label(at, y + 3 + i * 4.5, line, 3, 39))
-    if view == "SIMPLE" and (channel or device.description):
-        label = channel.name if channel else device.description
-        lines = wrap(label, 2.5, 39)
-        if len(lines) > 2:
-            raise ValueError(f"ENDPOINT_LABEL_REQUIRES_SHORTER_DESCRIPTION {port_id}")
-        for i, line in enumerate(lines):
-            page.labels.append(Label(at, y - 5 - i * 4, line, 2.5, 39))
     sign = -1 if begin else 1
     if device.kind == "terminal":
         return

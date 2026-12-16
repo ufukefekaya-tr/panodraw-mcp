@@ -54,8 +54,8 @@ def test_review_survives_red_and_retests_the_exact_artifacts(active):
             ),
         )
 
-    def both(rendered):
-        return [evidence(rendered, view) for view in ("TECHNICAL", "SIMPLE")]
+    def opened_first(rendered):
+        return [evidence(rendered, "TECHNICAL")]
 
     sha = project["model_sha256"]
     baseline, base_manifest = build("baseline", sha)
@@ -96,12 +96,14 @@ def test_review_survives_red_and_retests_the_exact_artifacts(active):
         decide(
             pending,
             base_manifest,
-            both(baseline),
+            opened_first(baseline),
             "RED",
             reviewer="layout-agent",
             findings=findings,
         )
-    rejected = decide(pending, base_manifest, both(baseline), "RED", findings=findings)
+    rejected = decide(
+        pending, base_manifest, opened_first(baseline), "RED", findings=findings
+    )
     reopened = Panodraw(service.workspace)
     assert reopened.review(project_id)["status"] == "REQUIRES_REVISION"
     assert (
@@ -126,7 +128,7 @@ def test_review_survives_red_and_retests_the_exact_artifacts(active):
     )
     newer, new_manifest = build("label-only", edited["model_sha256"])
     candidate = submit("label-only", new_manifest, rejected)
-    opened = both(newer)
+    opened = opened_first(newer)
     retests = [
         dict(
             finding_id="label",
@@ -180,7 +182,7 @@ def test_whole_package_review_requires_every_sheet_before_starting_another_goal(
             "manifest_sha256": manifest,
         },
     )
-    partial = [evidence(build, view) for view in ("TECHNICAL", "SIMPLE")]
+    partial = [evidence(build, "TECHNICAL")]
     decision = {
         "reviewer": "peer",
         "verdict": "ACCEPT",

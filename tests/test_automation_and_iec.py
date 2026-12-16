@@ -63,21 +63,21 @@ def test_automation_drawings_count_copper_and_connector_links_separately(
     )
     assert call("connectivity", start="plc-rs-d0", end="meter-rs-d0")["connected"]
     assert not call("connectivity", start="plc-rs-d0", end="meter-rs-d1")["connected"]
-    for view in ("TECHNICAL", "SIMPLE"):
-        pdf = PdfReader(folder / view / "drawing.pdf")
-        texts = "\n".join(page.extract_text() for page in pdf.pages)
-        assert "EtherCAT" in texts and "Encoder" in texts
-        assert "D1" in texts and "D0" in texts and "COMMON" in texts
-        lines = [
-            e
-            for f in (folder / view).glob("*.dxf")
-            for e in ezdxf.readfile(f).modelspace()
-            if e.dxftype() == "LINE" and e.dxf.layer == "PD_LINKS"
-        ]
-        assert len(lines) == 4
-        assert all(line.dxf.linetype == "PD_CABLE_LINK" for line in lines)
-        assert built["profiles"][view]["wires"] == 36
-        assert built["profiles"][view]["network_links"] == 4
+    view = "TECHNICAL"
+    pdf = PdfReader(folder / view / "drawing.pdf")
+    texts = "\n".join(page.extract_text() for page in pdf.pages)
+    assert "EtherCAT" in texts and "Encoder" in texts
+    assert "D1" in texts and "D0" in texts and "COMMON" in texts
+    lines = [
+        e
+        for f in (folder / view).glob("*.dxf")
+        for e in ezdxf.readfile(f).modelspace()
+        if e.dxftype() == "LINE" and e.dxf.layer == "PD_LINKS"
+    ]
+    assert len(lines) == 4
+    assert all(line.dxf.linetype == "PD_CABLE_LINK" for line in lines)
+    assert built["profiles"][view]["wires"] == 36
+    assert built["profiles"][view]["network_links"] == 4
     network = json.loads((folder / "lists/network.json").read_bytes())
     assert len(network) == 6
     assert sum(row["protocol"] == "rs485" for row in network) == 2

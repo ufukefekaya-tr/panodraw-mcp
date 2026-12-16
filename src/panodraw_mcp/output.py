@@ -10,6 +10,7 @@ import tempfile
 from collections import Counter
 from importlib.metadata import version
 from io import BytesIO
+from itertools import combinations
 from pathlib import Path
 
 import ezdxf
@@ -64,7 +65,7 @@ def engine_binding() -> dict:
 
 
 APPID = "PANODRAW"
-VIEWS = ("TECHNICAL", "SIMPLE")
+VIEWS = ("TECHNICAL",)
 LAYERS = {
     "wire": "PD_WIRES",
     "link": "PD_LINKS",
@@ -85,6 +86,11 @@ def coord(value):
     return round(float(value), 5)
 
 
+def pen(kind: str) -> int:
+    """Hundredths of a millimetre, shared by the PDF and DXF plot styles."""
+    return {"frame": 18, "wire": 25, "link": 25, "terminal": 35, "symbol": 35}[kind]
+
+
 def make_pdf(path: Path | BytesIO, pages: list[Page]):
     pdf = Canvas(
         str(path) if isinstance(path, Path) else path, invariant=1, pageCompression=1
@@ -100,12 +106,13 @@ def make_pdf(path: Path | BytesIO, pages: list[Page]):
         pdf.bookmarkPage(f"sheet-{page.ordinal}")
         pdf.addOutlineEntry(f"{page.ordinal}. {page.title}", f"sheet-{page.ordinal}")
         for stroke in page.strokes:
-            pdf.setLineWidth((0.45 if stroke.kind in {"wire", "link"} else 0.28) * MM)
+            pdf.setLineWidth(pen(stroke.kind) / 100 * MM)
             if stroke.kind == "link":
                 pdf.setDash([2.0 * MM, 1.0 * MM])
             pdf.line(*(v * MM for xy in (stroke.a, stroke.b) for v in xy))
             if stroke.kind == "link":
                 pdf.setDash()
+        pdf.setLineWidth(0.25 * MM)
         for x, y in page.marks:
             pdf.circle(x * MM, y * MM, 0.75 * MM, stroke=1)
         for label in page.labels:
@@ -137,7 +144,7 @@ def make_pdf(path: Path | BytesIO, pages: list[Page]):
 
 
 def dxf_style(font: str) -> str:
-    return "PD_TECHNICAL" if font == TECHNICAL_FONT else "PD_SIMPLE"
+    return "PD_TECHNICAL" if font == TECHNICAL_FONT else "PD_FALLBACK"
 
 
 def make_dxf(path: Path, page: Page):
@@ -159,7 +166,7 @@ def make_dxf(path: Path, page: Page):
             line.b,
             dxfattribs={
                 "layer": LAYERS[line.kind],
-                "lineweight": 45 if line.kind in {"wire", "link"} else 30,
+                "lineweight": pen(line.kind),
                 "linetype": "PD_CABLE_LINK" if line.kind == "link" else "CONTINUOUS",
             },
         )
@@ -367,6 +374,10 @@ def inspect_dxf(path: Path, page: Page):
             or e.dxf.get("invisible", 0)
             or e.transparency > 0.75
         )
+        if e.dxftype() == "LINE" and e.dxf.layer in LAYERS.values():
+            kind = next(k for k, v in LAYERS.items() if v == e.dxf.layer)
+            if e.dxf.lineweight != pen(kind):
+                raise ValueError(f"DXF_PEN_MISMATCH {path.name}")
         if e.dxf.layer in (LAYERS["wire"], LAYERS["link"], LAYERS["terminal"]):
             if e.dxftype() != "LINE" or not visible or not e.has_xdata(APPID):
                 raise ValueError(f"DXF_NONCONDUCTOR_OR_HIDDEN {path.name}")
@@ -563,9 +574,42 @@ def build(workspace: Workspace, project_id: str, build_id: str, expected: str) -
     return {"build_id": build_id, "path": str(target), **manifest}
 
 
+def check_contacts(page: Page):
+    """Permit ordinary crossings, but never imply a junction at a bend or unrelated pin."""
+    segments = [s for s in page.strokes if s.kind in {"wire", "terminal"}]
+    ends = {}
+    # Each physical path is emitted in port order. Interior vertices are bends.
+    for edge in segments:
+        key = (edge.kind, edge.identity)
+        first = key not in ends
+        ends.setdefault(key, {})[edge.a] = edge.start if first else None
+        ends[key][edge.b] = edge.end
+    for a, b in combinations(segments, 2):
+        ka, kb = (a.kind, a.identity), (b.kind, b.identity)
+        if ka == kb:
+            continue
+        xmin = max(min(a.a[0], a.b[0]), min(b.a[0], b.b[0]))
+        xmax = min(max(a.a[0], a.b[0]), max(b.a[0], b.b[0]))
+        ymin = max(min(a.a[1], a.b[1]), min(b.a[1], b.b[1]))
+        ymax = min(max(a.a[1], a.b[1]), max(b.a[1], b.b[1]))
+        if xmin > xmax or ymin > ymax:
+            continue
+        point = (xmin, ymin)
+        if point == (xmax, ymax):
+            if point not in (a.a, a.b, b.a, b.b):
+                continue
+            pin = ends[ka].get(point)
+            if pin and pin == ends[kb].get(point):
+                continue
+        raise ValueError(
+            f"AMBIGUOUS_CONDUCTOR_CONTACT {page.ordinal} {a.identity} {b.identity} {point}"
+        )
+
+
 def inspect_layout(pages: list[Page]):
     edges = set()
     for page in pages:
+        check_contacts(page)
         boxes = []
         for label in page.labels:
             width = measure(label.text, label.size, label.width, page.font)

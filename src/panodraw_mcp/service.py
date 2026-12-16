@@ -38,7 +38,7 @@ from .model import (
     index,
     required,
 )
-from .output import build, inspect_layout, list_rows, verify
+from .output import VIEWS, build, inspect_layout, list_rows, verify
 from .review import Candidate, Decision, ReviewGoal, review, review_summary
 from .scene import make_scene
 from .store import Workspace, json_bytes
@@ -289,8 +289,7 @@ class Panodraw:
             candidate = materialize()
             if candidate["diagrams"]:
                 preview = Project.model_validate_json(json_bytes(candidate))
-                for view in ("TECHNICAL", "SIMPLE"):
-                    inspect_layout(make_scene(preview, view))
+                inspect_layout(make_scene(preview))
             return info(*self.workspace.commit(p, sha, candidate))
 
     def connectivity(
@@ -438,11 +437,12 @@ class Panodraw:
                 {
                     "ordinal": pg.ordinal,
                     "family": pg.family,
+                    "title": pg.title,
                     "representation": "functional" if pg.composed else "wiring",
                 }
                 for pg in make_scene(p, v)
             ]
-            for v in ("TECHNICAL", "SIMPLE")
+            for v in VIEWS
         }
         return {"model_sha256": sha, "profiles": views}
 

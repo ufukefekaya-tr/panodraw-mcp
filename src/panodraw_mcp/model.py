@@ -254,7 +254,7 @@ class RelayDiagram(Record):
     id: Key
     title: Text
     source: Key
-    circuits: Annotated[list[RelayCircuit], Field(min_length=1, max_length=2)]
+    circuits: Annotated[list[RelayCircuit], Field(min_length=1)]
 
 
 class FieldSupply(Record):
@@ -279,7 +279,7 @@ class FieldDiagram(Record):
     id: Key
     title: Text
     source: Key
-    circuits: Annotated[list[FieldCircuit], Field(min_length=1, max_length=2)]
+    circuits: Annotated[list[FieldCircuit], Field(min_length=1)]
 
 
 class PairDiagram(Record):

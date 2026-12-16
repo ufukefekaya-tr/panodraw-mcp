@@ -22,7 +22,7 @@ def create_server(path: Path) -> FastMCP:
             "integrity only. For a visual quality goal, start or resume review, submit the exact "
             "verified manifest and obtain an independent PDF and DXF review. Match the review goal "
             "to the requested scope. Use all_sheets for whole-package review and open every PDF "
-            "and DXF sheet in both profiles. Use functional diagrams and require_functional_controls "
+            "and DXF sheet in TECHNICAL. Use functional diagrams and require_functional_controls "
             "for requested IEC-style control depictions. When RED is "
             "recorded, keep the goal open, act on its findings, submit a new candidate and "
             "request individual retests. Do not close a goal or present the draft as accepted "

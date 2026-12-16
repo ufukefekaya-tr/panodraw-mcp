@@ -12,7 +12,7 @@ IEC_DOC = ("IEC 61082-1:2014", "https://webstore.iec.ch/en/publication/4469")
 IEC_REF = ("IEC 81346-1:2022", "https://webstore.iec.ch/en/publication/64021")
 IEC_MACHINE = (
     "IEC 60204-1:2016+AMD1:2021",
-    "https://webstore.iec.ch/en/publication/26037",
+    "https://webstore.iec.ch/en/publication/71256",
 )
 PROFILE = "panodraw.iec-machine-review/v1"
 
@@ -126,7 +126,7 @@ def assess(p: Project, readback: dict | None = None) -> dict:
         IEC_DOC,
         ("5.12",),
         "NOT_RUN",
-        "The diagrams use generic symbols. A normative symbol review is a separate check.",
+        "Functional glyphs are not verified against the IEC 60617 symbol database. A normative review is required.",
         basis="manual",
     )
     dropped, undeclared, has_pe = _bonding(p)

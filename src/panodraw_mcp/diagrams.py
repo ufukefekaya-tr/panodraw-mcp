@@ -4,16 +4,24 @@ from collections import defaultdict
 from itertools import pairwise
 from math import cos, pi, sin
 
-from .controls import draw_controls
-from .model import DriveDiagram, HeatingDiagram, index, required
+from .controls import draw_controls, text
+from .model import (
+    DistributionDiagram,
+    DriveDiagram,
+    FieldDiagram,
+    HeatingDiagram,
+    PairDiagram,
+    RelayDiagram,
+    index,
+    required,
+)
 from .scene import Label, Page, Stroke, draw_device_path
 from .typography import wrap
 
 
 class Composition:
-    def __init__(self, project, paper, occurrences, view):
+    def __init__(self, project, paper, occurrences):
         self.project = project
-        self.view = view
         self.width, self.height = paper
         self.occurrences = occurrences
         self.tables = {
@@ -36,6 +44,7 @@ class Composition:
             self.by_ends[frozenset((wire.a, wire.b))].append(wire)
         self.used = set()
         self.reference_tags = {}
+        self.reference_slots = {}
         self.control_channels = set()
         self.control_symbols = set()
         self.terminal_by_port = {
@@ -96,6 +105,11 @@ class Composition:
                 text = f"{self.get('devices', port.device).tag} {text}"
             self.label(label, text, width=43)
 
+    def reserve_references(self, port, *positions):
+        """Reserve visible, row-bound slots before resolving page numbers."""
+        key = self.page.ordinal, *self.point(self.anchors[port])
+        self.reference_slots[key] = tuple(self.point(xy) for xy in positions)
+
     def device_caption(self, xy, device, role, width):
         text = f"{device.tag}  {role}"
         self.label(xy, text, width, size=3.2)
@@ -124,7 +138,7 @@ class Composition:
             raise ValueError(f"DIAGRAM_FUNCTION_KIND {path.id}")
         return path
 
-    def wire(self, a, b, *route, caption=None, width=62):
+    def wire(self, a, b, *route, caption=None, width=62, stacked=False):
         candidates = self.by_ends[frozenset((a, b))]
         if len(candidates) != 1 or candidates[0].medium != "conductor":
             raise ValueError(f"DIAGRAM_NEEDS_UNIQUE_CONDUCTOR {a} {b}")
@@ -139,14 +153,15 @@ class Composition:
         net = self.get("nets", w.net)
         potential = self.get("potentials", net.potential)
         tag = net.label or potential.label
-        fields = [w.number]
-        if self.view == "TECHNICAL" or not w.number or potential.role != "signal":
-            fields.append(tag)
+        fields = [w.number, tag]
         if w.cable:
             label = self.get("cables", w.cable).tag
             if w.core:
                 label += "/" + self.get("cores", w.core).label
-            fields.append(label)
+            if stacked:
+                self.label((caption[0], caption[1] - 7), label, width)
+            else:
+                fields.append(label)
         if caption is None:
             (x1, y), (x2, _) = points[:2]
             caption = (min(x1, x2) + 2, y + 3)
@@ -413,8 +428,113 @@ class Composition:
         self.wire(b, d.coil_return)
         self.relations.append((self.point((147, 211)), self.point((148, 66)), "R"))
 
-    def draw(self, diagram, ordinal):
-        self.page = Page(ordinal, diagram.id, diagram.title, self.width, self.height)
+    def sheet_groups(self):
+        """Pack related functions only. Circuit order within a source is significant."""
+        order = (
+            "drive_power",
+            "device_pair",
+            "transformer_heating",
+            "dc_supply",
+            "terminal_distribution",
+            "dc_consumers",
+            "field_inputs",
+            "relay_outputs",
+        )
+        pending = []
+        space = 0
+        previous = None
+        last_owners = set()
+        for diagram in sorted(
+            self.project.diagrams, key=lambda d: (order.index(d.kind), d.id)
+        ):
+            if isinstance(diagram, (FieldDiagram, RelayDiagram)):
+                capacity = int((self.width - 32) // 96)
+                for branch in diagram.circuits:
+                    ch = required(self.tables["channels"], branch.channel, diagram.id)
+                    device = required(self.tables["ports"], ch.port, diagram.id).device
+                    key = (diagram.kind, device, ch.direction)
+                    if pending and (key != previous or not space):
+                        yield pending
+                        pending = []
+                    if not pending:
+                        space = capacity
+                    pending.append((diagram, branch))
+                    previous = key
+                    space -= 1
+                continue
+            weight, capacity = 1, 1
+            key = diagram.kind
+            if isinstance(diagram, PairDiagram):
+                capacity = 2
+                owners = {
+                    required(self.tables["ports"], port, diagram.id).device
+                    for port in (*diagram.left_ports, *diagram.right_ports)
+                }
+                if pending and key == previous and not owners.intersection(last_owners):
+                    space = 0
+                last_owners = owners
+            if isinstance(diagram, DistributionDiagram):
+                weight, capacity = len(diagram.chains), 4
+                key = (
+                    diagram.kind,
+                    frozenset(
+                        required(self.tables["terminals"], t, diagram.id).strip
+                        for row in diagram.chains
+                        for t in row
+                    ),
+                )
+            if pending and (key != previous or weight > space):
+                yield pending
+                pending = []
+            if not pending:
+                space = capacity
+            pending.append((diagram, None))
+            previous = key
+            space -= weight
+        if pending:
+            yield pending
+
+    def draw(self, group, ordinal):
+        diagram = group[0][0]
+        family, title = diagram.id, diagram.title
+        if group[0][1] is not None:
+            channels = [self.tables["channels"][branch.channel] for _, branch in group]
+            plc = self.tables["devices"][self.tables["ports"][channels[0].port].device]
+            addresses = [
+                ch.address or self.tables["ports"][ch.port].label for ch in channels
+            ]
+            if len(set(d.id for d, _ in group)) > 1 or len(group) != len(
+                diagram.circuits
+            ):
+                family = f"{channels[0].direction}-{channels[0].id}"
+                role = (
+                    text(self, "Saha girişleri", "Field inputs")
+                    if isinstance(diagram, FieldDiagram)
+                    else text(self, "Röle çıkışları", "Relay outputs")
+                )
+                title = f"{plc.tag}  /  {role}  /  {addresses[0]} – {addresses[-1]}"
+        elif len(group) > 1:
+            family = " + ".join(d.id for d, _ in group)
+            title = "  /  ".join(d.title for d, _ in group)
+            if isinstance(diagram, DistributionDiagram):
+                strips = sorted(
+                    {
+                        self.tables["strips"][self.tables["terminals"][key].strip].tag
+                        for item, _ in group
+                        for chain in item.chains
+                        for key in chain
+                    }
+                )
+                title = (
+                    ", ".join(strips)
+                    + "  /  "
+                    + text(
+                        self,
+                        "Dağıtım ve klemens köprüleri",
+                        "Distribution and terminal bridges",
+                    )
+                )
+        self.page = Page(ordinal, family, title, self.width, self.height)
         self.page.composed = True
         self.anchors, self.paths, self.terminals, self.relations = {}, set(), set(), []
         if isinstance(diagram, DriveDiagram):
@@ -422,5 +542,5 @@ class Composition:
         elif isinstance(diagram, HeatingDiagram):
             self.heating(diagram)
         else:
-            draw_controls(self, diagram)
+            draw_controls(self, group)
         return self.page, self.paths | self.terminals, self.relations

@@ -186,4 +186,4 @@ def test_new_unrelated_monitoring_panel(tmp_path):
     )
     result = call("verify", project_id="water-monitor", build_id="level")
     assert result["profiles"]["TECHNICAL"]["wires"] == 2
-    assert result["profiles"]["SIMPLE"]["pages"] == 1
+    assert result["profiles"]["TECHNICAL"]["pages"] == 1
