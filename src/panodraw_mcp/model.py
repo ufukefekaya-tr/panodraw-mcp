@@ -70,6 +70,8 @@ class Device(Record):
     manufacturer: Text | None = None
     model: Text | None = None
     part_source: Key | None = None
+    service_state: Literal["active", "unused"] = "active"
+    phase_count: Literal[1, 3] | None = None
 
 
 class DevicePath(Record):

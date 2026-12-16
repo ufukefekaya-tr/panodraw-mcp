@@ -21,6 +21,7 @@ from .engineering import (
     MotorCurrent,
     MotorFeeder,
     check,
+    estimate_scope,
     field_link,
     graph,
     motor_current,
@@ -40,6 +41,7 @@ from .model import (
     required,
 )
 from .output import VIEWS, build, inspect_layout, list_rows, verify
+from .project_codec import EngineeringDeclarations, ProjectV2, decode_project
 from .review import Candidate, Decision, ReviewGoal, review, review_summary
 from .scene import make_scene
 from .store import Workspace, json_bytes
@@ -163,6 +165,11 @@ class SetProfile(Record):
     profile: Profile
 
 
+class SetDeclarations(Record):
+    op: Literal["declarations"]
+    value: EngineeringDeclarations
+
+
 Command = Annotated[
     Upsert
     | Remove
@@ -171,13 +178,16 @@ Command = Annotated[
     | AddDrive
     | AddCableLink
     | AddRS485
-    | SetProfile,
+    | SetProfile
+    | SetDeclarations,
     Field(discriminator="op"),
 ]
 
 
 def info(p: Project, sha: str) -> dict[str, Any]:
     return dict(
+        schema_version=p.schema_version,
+        **({"reconciliation": p.reconciliation()} if isinstance(p, ProjectV2) else {}),
         id=p.id,
         title=p.title,
         document=p.document,
@@ -196,27 +206,57 @@ class Panodraw:
 
     def project(
         self,
-        operation: Literal["create", "status", "list", "schema"],
+        operation: Literal[
+            "create",
+            "status",
+            "list",
+            "schema",
+            "migration_preview",
+            "migrate",
+            "migration_audit",
+        ],
         project_id: Key | None = None,
         title: Text | None = None,
         document: Text | None = None,
         issue_date: str | None = None,
         profile: Profile | None = None,
+        target_project_id: Key | None = None,
+        bundle_id: Key | None = None,
+        expected_sha256: Digest | None = None,
+        plan_sha256: Digest | None = None,
+        project_version: Literal["v1", "v2"] = "v1",
     ) -> dict[str, Any]:
         if operation == "list":
             return {"projects": self.workspace.list()}
         if operation == "schema":
+            from .migration import Mapping
+
             return {
                 "project": Project.model_json_schema(),
+                "project_v2": ProjectV2.model_json_schema(),
+                "mapping": Mapping.model_json_schema(),
                 "commands": TypeAdapter(list[Command]).json_schema(),
             }
         if project_id is None:
             raise ValueError("PROJECT_ID_REQUIRED")
+        if operation in {"migration_preview", "migrate", "migration_audit"}:
+            from .migration import migrate
+
+            return migrate(
+                self.workspace,
+                operation,
+                project_id,
+                target_project_id,
+                expected_sha256,
+                plan_sha256,
+                bundle_id,
+            )
         if operation == "create":
             if title is None or document is None:
                 raise ValueError("TITLE_AND_DOCUMENT_REQUIRED")
             date_value = date.fromisoformat(issue_date) if issue_date else date.today()
-            p = Project(
+            cls = ProjectV2 if project_version == "v2" else Project
+            p = cls(
                 id=project_id,
                 title=title,
                 document=document,
@@ -280,8 +320,12 @@ class Panodraw:
                     del tables[cmd.table][cmd.id]
                 elif isinstance(cmd, SetProfile):
                     data["profile"] = cmd.profile.model_dump(mode="json")
+                elif isinstance(cmd, SetDeclarations):
+                    if not isinstance(p, ProjectV2):
+                        raise ValueError("V2_DECLARATIONS_REQUIRED")
+                    data["declarations"] = cmd.value.model_dump(mode="json")
                 else:
-                    temp = Project.model_validate_json(json_bytes(materialize()))
+                    temp = decode_project(json_bytes(materialize()))
                     generated = TEMPLATES[type(cmd)](temp, cmd.request)
                     for table, rows in generated.items():
                         for row in rows:
@@ -290,7 +334,7 @@ class Panodraw:
                             tables[table][row["id"]] = row
             candidate = materialize()
             if candidate["diagrams"]:
-                preview = Project.model_validate_json(json_bytes(candidate))
+                preview = decode_project(json_bytes(candidate))
                 require_integrity(preview)
                 inspect_layout(make_scene(preview))
             return info(*self.workspace.commit(p, sha, candidate))
@@ -307,6 +351,24 @@ class Panodraw:
                 nets=sorted(x.id for x in p.nets),
                 wires=[w.model_dump() for w in p.wires if w.medium == "conductor"],
                 network_segments=[s.model_dump() for s in p.network_segments],
+                **(
+                    {
+                        "reconciliation": p.reconciliation(),
+                        "proposed_interfaces": [
+                            item.model_dump(mode="json")
+                            for item in p.imported.proposals + p.declarations.proposals
+                        ],
+                        "source_net_intents": [
+                            n.model_dump(mode="json") for n in p.imported.net_intents
+                        ],
+                        "source_pin_claims": [
+                            c.model_dump(mode="json") for c in p.imported.pins
+                        ],
+                        "terminal_bridges": p.imported.bridges,
+                    }
+                    if isinstance(p, ProjectV2)
+                    else {}
+                ),
                 terminal_links=[t.model_dump() for t in p.terminals],
             )
         ports = index(p, "ports")
@@ -325,9 +387,14 @@ class Panodraw:
         return dict(model_sha256=sha, connected=True, path=steps[::-1])
 
     def calculate(self, inputs: MotorCurrent) -> dict[str, Any]:
+        assessment = estimate_scope(inputs)
         return {
+            "status": "FAIL" if assessment["status"] == "FAIL" else "NOT_RUN",
             "method": "motor_input_current_estimate/v1",
             "current_a": motor_current(inputs),
+            "scope_assessment": assessment,
+            "assumptions": "Nominal steady input. Three-phase estimate assumes a balanced supply.",
+            "engineering_qualification": "NOT_RUN",
             "inputs": inputs.model_dump(),
             "protection_selection": "NOT_RUN",
         }
@@ -369,7 +436,11 @@ class Panodraw:
                 selected = [
                     row
                     for row in selected
-                    if row[field] is None and row["medium"] == "conductor"
+                    if row[field] is None
+                    and row["medium"] == "conductor"
+                    and not (
+                        isinstance(p, ProjectV2) and row["id"] in p.imported.bridges
+                    )
                 ]
             targets = {row["id"] for row in selected}
 
@@ -518,6 +589,8 @@ class Panodraw:
             "model_sha256": sha,
             "changes": changes,
             "profile_changed": old.profile != p.profile,
+            "declarations_changed": getattr(old, "declarations", None)
+            != getattr(p, "declarations", None),
         }
 
     def review(

@@ -15,6 +15,7 @@ from pydantic import TypeAdapter
 
 from .integrity import require_integrity
 from .model import Digest, Key, Project
+from .project_codec import ProjectV2, decode_project
 
 WINDOWS_RESERVED = {
     "CON",
@@ -97,6 +98,8 @@ class Workspace:
             yield
 
     def create(self, project: Project) -> tuple[Project, str]:
+        if getattr(project, "migration", None):
+            raise ValueError("MIGRATION_OPERATION_REQUIRED")
         if project.revision != 1 or project.parent is not None:
             raise ValueError("INVALID_INITIAL_REVISION")
         require_integrity(project)
@@ -114,10 +117,15 @@ class Workspace:
     def read(self, project_id: str) -> tuple[Project, str]:
         path = self.inside("projects", slug(project_id), "project.json")
         payload = path.read_bytes()
-        p = Project.model_validate_json(payload)
+        p = decode_project(payload)
         if p.id != project_id:
             raise ValueError("PROJECT_ID_MISMATCH")
-        return p, digest(payload)
+        sha = digest(payload)
+        if isinstance(p, ProjectV2) and p.migration:
+            from .migration import audit
+
+            audit(self, p, sha)
+        return p, sha
 
     def list(self) -> list[str]:
         projects = self.inside("projects")
@@ -140,7 +148,12 @@ class Workspace:
         candidate["revision"] = project.revision + 1
         candidate["parent"] = expected
         payload = json_bytes(candidate)
-        result = Project.model_validate_json(payload)
+        result = decode_project(payload)
+        if result.schema_version != project.schema_version or any(
+            getattr(result, name, None) != getattr(project, name, None)
+            for name in ("migration", "imported")
+        ):
+            raise ValueError("IMMUTABLE_PROJECT_ORIGIN")
         require_integrity(result)
         path = self.inside("projects", slug(project.id), "project.json")
         history = self.inside("projects", project.id, "history", expected + ".json")
@@ -168,12 +181,19 @@ class Workspace:
             payload = path.read_bytes()
             if digest(payload) != predecessor:
                 raise ValueError("REVISION_HISTORY_MISMATCH")
-            old = Project.model_validate_json(payload)
+            old = decode_project(payload)
+            if old.schema_version != project.schema_version or any(
+                getattr(old, name, None) != getattr(project, name, None)
+                for name in ("migration", "imported")
+            ):
+                raise ValueError("REVISION_ORIGIN_MISMATCH")
             if old.id != project.id or old.revision != project.revision - 1:
                 raise ValueError("REVISION_SEQUENCE_MISMATCH")
             seen.add(predecessor)
             yield old, predecessor
             project = old
+        if project.revision != 1:
+            raise ValueError("REVISION_ROOT_MISMATCH")
 
     def build_path(self, project: str, build: str) -> Path:
         return self.inside("projects", slug(project), "builds", slug(build))

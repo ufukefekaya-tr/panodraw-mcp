@@ -21,6 +21,8 @@ Historical v1 records remain readable. New revisions, restores, numbering and dr
 - Ordinary conductors must have unique unordered endpoint pairs. Wire numbers retain their printed form. For comparison and allocation `01` reserves `1`.
 - Ports and potentials must agree on role. Optional `voltage_v` values express nominal magnitudes using the same reference for a connected circuit. Optional `current_type` values are `ac` and `dc`. A line potential may declare a case-insensitive ASCII `phase` key. Conflicting declarations on a net or across a switching contact are rejected. Unknown phase relationships remain unassessed. Free-text labels provide no numerical ratings.
 - Mark an explicit source PE port on a supply or boundary with `pe_origin: true`. The model trace uses only PE conductors and PE feedthroughs. Other supply PE ports remain destinations. Missing origins or destinations leave the check unassessed.
+- An active AC motor needs wired line ports. A declared `phase_count` constrains their count. Repeated phase identities and inconsistent known voltages fail. Missing phase data remains unassessed. A DC motor needs wired `positive` and `return` ports with no AC phase count. Mixed feeds on one motor are unsupported. Set `service_state` to `unused` for disconnected equipment.
+- The current estimator returns a mathematical estimate and an optional comparison to a caller-declared `equipment_range`. An absent range leaves the comparison unassessed. An out-of-range input fails that comparison. Engineering qualification and protection selection stay `NOT_RUN` even inside the range.
 
 ### IEC review coverage
 

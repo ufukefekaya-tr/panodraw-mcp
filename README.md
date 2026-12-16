@@ -39,6 +39,8 @@ For an installed wheel, register the installed `panodraw-mcp` command with `--wo
 
 Project data lives in `projects/<project_id>/project.json` under the configured workspace. History and builds are bound to the model hash. The manifest records renderer, source and font identities. Verify older builds with their original release. Store, back up and share the data directory under your organisation's rules. An MCP client receives tool responses within its own data policy.
 
+Select `project_version: "v2"` on creation for source questions, capacity declarations and proposed interfaces. Existing callers default to v1. The [migration guide](docs/migration.md) covers a separate v2 destination and source reconciliation.
+
 ## Scope of this alpha
 
 PDF and DXF cover a functional schematic with explicit series devices, conductors, feedthrough terminals and port references. The `diagrams` model table supports composed three-phase drive and transformer heating sheets using existing device, terminal and conductor identities. The sole drawing profile is TECHNICAL. Review older dual-profile builds with the version that generated them. Circuits without a composition use the general wiring view. Every exported package remains a review draft. The drive templates cover three-phase VFD and servo functional circuits. The network templates distinguish connector cables from conductive RS-485 wires. Cable selection, signal mapping, protection and commissioning require project evidence.

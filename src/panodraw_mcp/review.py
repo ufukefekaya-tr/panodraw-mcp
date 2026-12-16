@@ -125,7 +125,14 @@ def _checked(workspace: Workspace, pid: str, candidate: Candidate):
     for code in ("NET_CONTINUITY", "DRAWING_READBACK", "DOCUMENT_IDENTIFICATION"):
         if rules.get(code, {}).get("status") != "PASS" and code not in blockers:
             blockers.append(code)
-    for code in ("CONTACT_PHASE_UNRESOLVED", "POWER_DATA_INCOMPLETE"):
+    for code in (
+        "CONTACT_PHASE_UNRESOLVED",
+        "POWER_DATA_INCOMPLETE",
+        "SOURCE_RECONCILIATION",
+        "PORT_CAPACITY",
+        "SOURCE_PIN_BINDINGS",
+        "MOTOR_TOPOLOGY_UNASSESSED",
+    ):
         if code in rules and rules[code]["status"] == "NOT_RUN":
             blockers.append(code)
     if not model.sources or any(s.kind == "synthetic" for s in model.sources):

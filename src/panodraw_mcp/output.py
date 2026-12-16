@@ -20,6 +20,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 from .integrity import require_integrity
 from .model import Project, index
+from .project_codec import decode_project
 from .scene import Page, make_scene, snapshot, stroke_hits_box
 from .store import Workspace, digest, file_digest, json_bytes
 from .typography import (
@@ -46,6 +47,9 @@ def engine_binding() -> dict:
         "iec.py",
         "integrity.py",
         "model.py",
+        "project_codec.py",
+        "migration.py",
+        "reconciliation.py",
         "output.py",
         "scene.py",
         "typography.py",
@@ -289,6 +293,8 @@ def write_lists(folder: Path, project: Project):
             "manufacturer",
             "model",
             "part_source",
+            "service_state",
+            "phase_count",
             "quantity",
         ),
         "wires": (
@@ -799,7 +805,7 @@ def verify(workspace: Workspace, project_id: str, build_id: str) -> dict:
     if manifest.get("engine") != engine_binding():
         raise ValueError("ENGINE_VERSION_UNAVAILABLE_FOR_VERIFICATION")
     payload = (folder / "model.json").read_bytes()
-    project = Project.model_validate_json(payload)
+    project = decode_project(payload)
     sha = digest(payload)
     if (
         sha != manifest["model_sha256"]

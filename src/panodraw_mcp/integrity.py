@@ -7,6 +7,7 @@ from collections import defaultdict
 from unicodedata import normalize
 
 from .model import Potential, Project, index
+from .project_codec import ImportedFacts, ProjectV2
 
 
 def number_key(value: str) -> str:
@@ -49,6 +50,70 @@ def _placeholder(value: str) -> bool:
     return bool(_PLACEHOLDER.search(normalize("NFKC", value).casefold()))
 
 
+def _declarations(p: ProjectV2, issues, ports, sources):
+    if not p.migration and p.imported != ImportedFacts():
+        issues["ORPHAN_IMPORTED_FACTS"].add(p.id)
+    if p.imported.source_classes.keys() & p.declarations.source_classes.keys():
+        issues["IMMUTABLE_SOURCE_CLASS"].add(p.id)
+    classified = p.imported.source_classes | p.declarations.source_classes
+    for key in classified:
+        if key not in sources:
+            issues["UNKNOWN_SOURCE_CLASS"].add(key)
+    used = set()
+    for q in p.imported.requirements + p.declarations.requirements:
+        if q.source not in sources or q.id in used:
+            issues["INVALID_SOURCE_REQUIREMENT"].add(q.id)
+        used.add(q.id)
+    used.clear()
+    for cap in p.imported.capacities + p.declarations.capacities:
+        if (
+            cap.port not in ports
+            or cap.port in used
+            or cap.source not in sources
+            or sources[cap.source].kind != "manufacturer"
+            or cap.source in classified
+        ):
+            issues["INVALID_CAPACITY_DECLARATION"].add(cap.port)
+        used.add(cap.port)
+    used = {w.id for w in p.wires} | {n.id for n in p.network_segments}
+    for proposal in p.imported.proposals + p.declarations.proposals:
+        if proposal.id in used or proposal.a == proposal.b:
+            issues["PROPOSED_INTERFACE_CONFLICT"].add(proposal.id)
+        used.add(proposal.id)
+    for proposal in p.declarations.proposals:
+        if any(
+            x not in ports or ports[x].role != "data" for x in (proposal.a, proposal.b)
+        ) or proposal.net not in index(p, "nets"):
+            issues["UNKNOWN_PROPOSED_ENDPOINT"].add(proposal.id)
+    terminal_sides = {x for t in p.terminals for x in (t.inner, t.outer)}
+    wires = index(p, "wires")
+    for key in p.imported.bridges:
+        wire = wires.get(key)
+        if (
+            not wire
+            or not {wire.a, wire.b} <= terminal_sides
+            or wire.medium != "conductor"
+            or wire.number
+        ):
+            issues["INVALID_TERMINAL_BRIDGE"].add(key)
+    for pin in p.imported.pins:
+        if (
+            pin.source not in sources
+            or sources[pin.source].document_sha256 != pin.document_sha256
+            or pin.source in classified
+        ):
+            issues["PIN_SOURCE_MISMATCH"].add(pin.source_port)
+        if pin.port and (
+            pin.port not in ports
+            or ports[pin.port].device != pin.device
+            or ports[pin.port].physical_pin not in (None, pin.pin)
+        ):
+            issues["PIN_TARGET_MISMATCH"].add(pin.source_port)
+    for subject, key in manufacturer_claims(p):
+        if key in classified:
+            issues["DERIVED_MANUFACTURER_CLAIM"].add(subject)
+
+
 def integrity_issues(p: Project, *, include_unresolved=False) -> dict[str, list[str]]:
     """Return deterministic, object-level failures, including on historical models."""
     issues = defaultdict(set)
@@ -57,6 +122,8 @@ def integrity_issues(p: Project, *, include_unresolved=False) -> dict[str, list[
     ports = index(p, "ports")
     potentials = index(p, "potentials")
     net_potential = {n.id: potentials[n.potential] for n in p.nets}
+    if isinstance(p, ProjectV2):
+        _declarations(p, issues, ports, sources)
 
     for src in p.sources:
         if src.kind == "manufacturer" and (
@@ -146,6 +213,50 @@ def integrity_issues(p: Project, *, include_unresolved=False) -> dict[str, list[
     for net, currents in net_currents.items():
         if len(currents) > 1:
             issues["CURRENT_TYPE_MISMATCH"].add(net)
+    by_device = defaultdict(list)
+    dc_by_device = defaultdict(list)
+    for port in p.ports:
+        if port.role == "line":
+            by_device[port.device].append(port.id)
+        elif port.role in {"positive", "return"}:
+            dc_by_device[port.device].append(port)
+    for device in p.devices:
+        if device.kind != "motor":
+            continue
+        lines = by_device[device.id]
+        connected = [at_port[x] for x in lines if x in at_port]
+        dc = dc_by_device[device.id]
+        wired_dc = [port for port in dc if port.id in at_port]
+        if device.service_state == "unused":
+            if connected or wired_dc:
+                issues["UNUSED_MOTOR_CONNECTED"].add(device.id)
+            continue
+        if dc:
+            if lines or device.phase_count is not None:
+                issues["MOTOR_MIXED_FEED"].add(device.id)
+            elif len(wired_dc) != len(dc) or {port.role for port in wired_dc} != {
+                "positive",
+                "return",
+            }:
+                issues["MOTOR_FEED_INCOMPLETE"].add(device.id)
+            continue
+        if (
+            not connected
+            or len(connected) != len(lines)
+            or (device.phase_count and len(connected) != device.phase_count)
+        ):
+            issues["MOTOR_FEED_INCOMPLETE"].add(device.id)
+            continue
+        supplies = [net_potential[n] for n in connected]
+        phases = [pot.phase.casefold() for pot in supplies if pot.phase]
+        if len(set(phases)) != len(phases) or len({p.id for p in supplies}) != len(
+            supplies
+        ):
+            issues["MOTOR_PHASE_CONFLICT"].add(device.id)
+        if len(set().union(*(net_voltages[n] for n in connected))) > 1:
+            issues["MOTOR_VOLTAGE_MISMATCH"].add(device.id)
+        if len(set().union(*(net_currents[n] for n in connected))) > 1:
+            issues["MOTOR_CURRENT_TYPE_MISMATCH"].add(device.id)
     for path in p.device_paths:
         if path.kind == "coil" or path.a not in at_port or path.b not in at_port:
             continue

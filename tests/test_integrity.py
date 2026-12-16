@@ -265,7 +265,8 @@ def test_nc_unknown_phase_is_unassessed_distinct_phases_fail(active):
     edit(
         active,
         replace(p, "device_paths", path, kind="normally_closed"),
-        replace(p, "nets", "drive-1-load-1", potential="l2"),
+        replace(p, "potentials", "l2", id="alternative"),
+        replace(p, "nets", "drive-1-load-1", potential="alternative"),
     )
     report = rules(service.validate(p.id, "all"))
     assert report["CONTACT_PHASE_UNRESOLVED"]["status"] == "NOT_RUN"
@@ -275,7 +276,7 @@ def test_nc_unknown_phase_is_unassessed_distinct_phases_fail(active):
         edit(
             active,
             replace(p, "potentials", "l1", phase="L1"),
-            replace(p, "potentials", "l2", phase="L2"),
+            replace(p, "potentials", "alternative", phase="L2"),
         )
 
 

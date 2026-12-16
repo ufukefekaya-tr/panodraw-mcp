@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import math
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from typing import Annotated, Literal
 
 from pydantic import Field
 
 from .integrity import check_three_phase_feed, integrity_issues, manufacturer_claims
 from .model import Key, Project, Record, Text, index, required
+from .project_codec import ProjectV2
 
 
 class MotorFeeder(Record):
@@ -67,6 +68,7 @@ def motor_feeder(project: Project, req: MotorFeeder) -> dict:
                 id=f"{req.id}-{suffix}",
                 tag=tag,
                 kind=kind,
+                phase_count=3 if kind == "motor" else None,
                 enclosure=req.enclosure,
                 **params,
             )
@@ -358,6 +360,68 @@ def check(p: Project, scope: str, readback: dict | None = None) -> dict:
             wrong_terminal,
         )
     if scope in {"all", "electrical"}:
+        if isinstance(p, ProjectV2):
+            summary = p.reconciliation()
+            if p.migration or summary["proposed_count"] or summary["open_questions"]:
+                pending = summary["unresolved"] + [
+                    q["id"] for q in summary["open_questions"]
+                ]
+                rule(
+                    "SOURCE_RECONCILIATION",
+                    "FAIL"
+                    if pending
+                    or summary["proposed_count"]
+                    or summary["current"] is False
+                    else "NOT_RUN",
+                    pending,
+                    "Archive integrity and typed comparisons do not establish engineering approval.",
+                    reconciliation=summary,
+                )
+            if p.imported.pins:
+                rule(
+                    "SOURCE_PIN_BINDINGS",
+                    "NOT_RUN",
+                    [pin.source_port for pin in p.imported.pins],
+                    "Pin claims require the original documents and independent verification.",
+                )
+            degree = Counter(
+                end
+                for w in p.wires
+                if w.medium == "conductor" and w.id not in p.imported.bridges
+                for end in (w.a, w.b)
+            )
+            multiple = {key: n for key, n in sorted(degree.items()) if n > 1}
+            caps = {
+                cap.port: cap.maximum
+                for cap in p.imported.capacities + p.declarations.capacities
+            }
+            if multiple:
+                rule(
+                    "PORT_CAPACITY",
+                    "FAIL"
+                    if any(n > caps[key] for key, n in multiple.items() if key in caps)
+                    else "NOT_RUN",
+                    list(multiple),
+                    "Multiple terminations require independent capacity evidence. Declared limits cannot qualify them.",
+                    degree=multiple,
+                    declared_limits=caps,
+                )
+        line_devices = {port.device for port in p.ports if port.role == "line"}
+        unresolved_motors = [
+            d.id
+            for d in p.devices
+            if d.kind == "motor"
+            and d.service_state == "active"
+            and d.phase_count is None
+            and d.id in line_devices
+        ]
+        if unresolved_motors:
+            rule(
+                "MOTOR_TOPOLOGY_UNASSESSED",
+                "NOT_RUN",
+                unresolved_motors,
+                "No declared motor phase count.",
+            )
         sources = index(p, "sources")
         claims = []
         for subject, key in manufacturer_claims(p):
@@ -452,16 +516,54 @@ def check(p: Project, scope: str, readback: dict | None = None) -> dict:
     )
 
 
+PositiveMagnitude = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+
+
+class MotorRange(Record):
+    reference: Text
+    min_voltage_v: PositiveMagnitude
+    max_voltage_v: PositiveMagnitude
+    min_output_kw: PositiveMagnitude
+    max_output_kw: PositiveMagnitude
+    phases: Literal[1, 3]
+
+
 class MotorCurrent(Record):
     output_kw: Annotated[float, Field(gt=0, allow_inf_nan=False)]
     voltage_v: Annotated[float, Field(gt=0, allow_inf_nan=False)]
     power_factor: Annotated[float, Field(gt=0, le=1)]
     efficiency: Annotated[float, Field(gt=0, le=1)]
     phases: Literal[1, 3]
+    equipment_range: MotorRange | None = None
+
+
+def estimate_scope(p: MotorCurrent):
+    limits = p.equipment_range
+    if not limits:
+        return dict(status="NOT_RUN", reason="NO_EQUIPMENT_RANGE")
+    if (
+        limits.min_voltage_v > limits.max_voltage_v
+        or limits.min_output_kw > limits.max_output_kw
+    ):
+        raise ValueError("INVALID_EQUIPMENT_RANGE")
+    within = (
+        limits.min_voltage_v <= p.voltage_v <= limits.max_voltage_v
+        and limits.min_output_kw <= p.output_kw <= limits.max_output_kw
+        and p.phases == limits.phases
+    )
+    return dict(
+        status="PASS" if within else "FAIL",
+        basis="declared_range",
+        reference=limits.reference,
+    )
 
 
 def motor_current(p: MotorCurrent) -> float:
     factor = math.sqrt(3) if p.phases == 3 else 1
-    return round(
-        1000 * p.output_kw / (factor * p.voltage_v * p.power_factor * p.efficiency), 6
-    )
+    denominator = factor * p.voltage_v * p.power_factor * p.efficiency
+    if not denominator or not math.isfinite(denominator):
+        raise ValueError("CURRENT_ESTIMATE_OUT_OF_RANGE")
+    result = 1000 * p.output_kw / denominator
+    if not math.isfinite(result) or result <= 0:
+        raise ValueError("CURRENT_ESTIMATE_OUT_OF_RANGE")
+    return round(result, 6) or result

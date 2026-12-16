@@ -101,6 +101,7 @@ def drive_branch(project: Project, req: DriveBranch) -> dict:
                 kind=kind,
                 enclosure=enclosure,
                 description=req.kind.upper() if kind == "drive" else None,
+                phase_count=3 if kind == "motor" else None,
                 **src,
             )
         )
