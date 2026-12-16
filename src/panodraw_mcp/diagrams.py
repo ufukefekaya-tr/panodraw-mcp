@@ -11,8 +11,9 @@ from .typography import wrap
 
 
 class Composition:
-    def __init__(self, project, paper, occurrences):
+    def __init__(self, project, paper, occurrences, view):
         self.project = project
+        self.view = view
         self.width, self.height = paper
         self.occurrences = occurrences
         self.tables = {
@@ -138,7 +139,9 @@ class Composition:
         net = self.get("nets", w.net)
         potential = self.get("potentials", net.potential)
         tag = net.label or potential.label
-        fields = [w.number, tag]
+        fields = [w.number]
+        if self.view == "TECHNICAL" or not w.number or potential.role != "signal":
+            fields.append(tag)
         if w.cable:
             label = self.get("cables", w.cable).tag
             if w.core:

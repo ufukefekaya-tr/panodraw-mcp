@@ -290,6 +290,7 @@ class PairDiagram(Record):
     left_ports: Annotated[list[Key], Field(min_length=2, max_length=2)]
     right_ports: Annotated[list[Key], Field(min_length=2, max_length=2)]
     right_kind: Literal["network", "resistor"]
+    rating: Text | None = None
     terminals: Annotated[list[Key], Field(min_length=2, max_length=2)] | None = None
 
 
@@ -351,12 +352,18 @@ Diagram = Annotated[
 ]
 
 
+class DrawingInfo(Record):
+    installation: Text | None = None
+    drawn_by: Text | None = None
+
+
 class Profile(Record):
     paper: Literal["A3", "A4"] = "A3"
     language: Literal["en", "tr"] = "en"
     columns: Annotated[int, Field(ge=2, le=12)] = 8
     column_origin: Literal[0, 1] = 1
     require_functional_controls: bool = False
+    drawing_info: DrawingInfo = Field(default_factory=DrawingInfo)
 
 
 class Project(Record):

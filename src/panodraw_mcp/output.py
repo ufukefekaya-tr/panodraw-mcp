@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import shutil
 import tempfile
 from collections import Counter
 from importlib.metadata import version
@@ -14,13 +15,20 @@ from pathlib import Path
 import ezdxf
 from pypdf import PdfReader
 from pypdf.generic import ContentStream
-from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfgen.canvas import Canvas
 
 from .model import Project, index
 from .scene import Page, make_scene, snapshot, stroke_hits_box
 from .store import Workspace, digest, file_digest, json_bytes
-from .typography import FONT, FONT_PATH, ensure_font, text_width
+from .typography import (
+    FONT_FILES,
+    FONT_PATH,
+    TECHNICAL_FONT,
+    TECHNICAL_FONT_LICENSE,
+    ensure_font,
+    text_face,
+    text_width,
+)
 
 MM = 72 / 25.4
 
@@ -31,6 +39,7 @@ def engine_binding() -> dict:
         "automation.py",
         "controls.py",
         "diagrams.py",
+        "document.py",
         "engineering.py",
         "model.py",
         "output.py",
@@ -50,7 +59,7 @@ def engine_binding() -> dict:
         "renderer_versions": {
             name: version(name) for name in ("ezdxf", "reportlab", "pypdf")
         },
-        "font_sha256": file_digest(FONT_PATH),
+        "font_sha256": {font: file_digest(path) for font, path in FONT_FILES.items()},
     }
 
 
@@ -61,11 +70,12 @@ LAYERS = {
     "link": "PD_LINKS",
     "terminal": "PD_TERMINALS",
     "symbol": "PD_SYMBOLS",
+    "frame": "PD_FRAME",
 }
 
 
-def measure(text: str, size: float, limit: float) -> float:
-    measured = text_width(text, size)
+def measure(text: str, size: float, limit: float, font: str) -> float:
+    measured = text_width(text, size, font)
     if measured > limit:
         raise ValueError(f"LABEL_DOES_NOT_FIT {text}")
     return measured
@@ -99,10 +109,9 @@ def make_pdf(path: Path | BytesIO, pages: list[Page]):
         for x, y in page.marks:
             pdf.circle(x * MM, y * MM, 0.75 * MM, stroke=1)
         for label in page.labels:
-            measured = measure(label.text, label.size, label.width)
-            pdf.setFont(
-                FONT, label.size * MM * 1000 / pdfmetrics.getFont(FONT).face.capHeight
-            )
+            measured = measure(label.text, label.size, label.width, page.font)
+            font = text_face(label.text, page.font)
+            pdf.setFont(font, label.size * MM * 1000 / ensure_font(font).capHeight)
             pdf.drawString(label.x * MM, label.y * MM, label.text)
             if label.target_page is not None:
                 x, y = label.target_xy
@@ -127,6 +136,10 @@ def make_pdf(path: Path | BytesIO, pages: list[Page]):
     pdf.save()
 
 
+def dxf_style(font: str) -> str:
+    return "PD_TECHNICAL" if font == TECHNICAL_FONT else "PD_SIMPLE"
+
+
 def make_dxf(path: Path, page: Page):
     doc = ezdxf.new("R2010", units=4)
     doc.ezdxf_metadata()["CREATED_BY_EZDXF"] = f"ezdxf {ezdxf.__version__} via Panodraw"
@@ -137,6 +150,8 @@ def make_dxf(path: Path, page: Page):
         "PD_CABLE_LINK",
         dxfattribs={"description": "Connector-level cable", "pattern": [3, 2, -1]},
     )
+    for font, font_path in FONT_FILES.items():
+        doc.styles.new(dxf_style(font), dxfattribs={"font": font_path.name})
     msp = doc.modelspace()
     for line in page.strokes:
         ent = msp.add_line(
@@ -158,7 +173,11 @@ def make_dxf(path: Path, page: Page):
         msp.add_text(
             label.text,
             height=label.size,
-            dxfattribs={"layer": "PD_LABELS", "insert": (label.x, label.y)},
+            dxfattribs={
+                "layer": "PD_LABELS",
+                "insert": (label.x, label.y),
+                "style": dxf_style(text_face(label.text, page.font)),
+            },
         )
     previous_setting = ezdxf.options.write_fixed_meta_data_for_testing
     try:
@@ -336,6 +355,9 @@ def inspect_dxf(path: Path, page: Page):
     labels = Counter()
     marks = Counter()
     symbols = Counter()
+    for font, font_path in FONT_FILES.items():
+        if doc.styles.get(dxf_style(font)).dxf.font != font_path.name:
+            raise ValueError(f"DXF_TEXT_FONT_MISMATCH {path.name}")
     for e in doc.modelspace():
         layer = doc.layers.get(e.dxf.layer)
         visible = not (
@@ -356,13 +378,19 @@ def inspect_dxf(path: Path, page: Page):
             tags = tuple(t.value for t in e.get_xdata(APPID) if t.code == 1000)
             a, b = tuple(e.dxf.start), tuple(e.dxf.end)
             actual[(e.dxf.layer, tags, segment(a, b))] += 1
-        if e.dxftype() == "LINE" and e.dxf.layer == LAYERS["symbol"] and visible:
+        if (
+            e.dxftype() == "LINE"
+            and e.dxf.layer in (LAYERS["symbol"], LAYERS["frame"])
+            and visible
+        ):
             tags = (
                 tuple(t.value for t in e.get_xdata(APPID) if t.code == 1000)
                 if e.has_xdata(APPID)
                 else ()
             )
-            symbols[(tags, segment(tuple(e.dxf.start), tuple(e.dxf.end)))] += 1
+            symbols[
+                (e.dxf.layer, tags, segment(tuple(e.dxf.start), tuple(e.dxf.end)))
+            ] += 1
         if e.dxftype() == "TEXT" and e.dxf.layer == "PD_LABELS" and visible:
             labels[
                 (
@@ -370,6 +398,7 @@ def inspect_dxf(path: Path, page: Page):
                     coord(e.dxf.insert.x),
                     coord(e.dxf.insert.y),
                     coord(e.dxf.height),
+                    e.dxf.style,
                 )
             ] += 1
         if e.dxftype() == "CIRCLE" and e.dxf.layer == LAYERS["symbol"] and visible:
@@ -379,13 +408,24 @@ def inspect_dxf(path: Path, page: Page):
     if actual != expected:
         raise ValueError(f"DXF_CONDUCTOR_MISMATCH {path.name}")
     if symbols != Counter(
-        ((s.identity, s.start, s.end) if s.identity else (), segment(s.a, s.b))
+        (
+            LAYERS[s.kind],
+            (s.identity, s.start, s.end) if s.identity else (),
+            segment(s.a, s.b),
+        )
         for s in page.strokes
-        if s.kind == "symbol"
+        if s.kind in {"symbol", "frame"}
     ):
         raise ValueError(f"DXF_SYMBOL_MISMATCH {path.name}")
     if labels != Counter(
-        (x.text, coord(x.x), coord(x.y), coord(x.size)) for x in page.labels
+        (
+            x.text,
+            coord(x.x),
+            coord(x.y),
+            coord(x.size),
+            dxf_style(text_face(x.text, page.font)),
+        )
+        for x in page.labels
     ):
         raise ValueError(f"DXF_LABEL_MISMATCH {path.name}")
     if marks != Counter((coord(x), coord(y), 0.75) for x, y in page.marks):
@@ -492,6 +532,14 @@ def build(workspace: Workspace, project_id: str, build_id: str, expected: str) -
                 for page in pages:
                     make_dxf(sub / f"sheet-{page.ordinal:04}.dxf", page)
             write_lists(folder / "lists", p)
+            font_dir = folder / "fonts"
+            font_dir.mkdir()
+            for path in (
+                *FONT_FILES.values(),
+                TECHNICAL_FONT_LICENSE,
+                FONT_PATH.with_name("bitstream-vera-license.txt"),
+            ):
+                shutil.copyfile(path, font_dir / path.name)
             results = inspect_outputs(folder, p)
             if workspace.read(project_id)[1] != sha:
                 raise ValueError("STALE_MODEL")
@@ -520,7 +568,7 @@ def inspect_layout(pages: list[Page]):
     for page in pages:
         boxes = []
         for label in page.labels:
-            width = measure(label.text, label.size, label.width)
+            width = measure(label.text, label.size, label.width, page.font)
             box = (
                 label.x,
                 label.y - label.size * 0.32,
@@ -545,7 +593,7 @@ def inspect_layout(pages: list[Page]):
                     raise ValueError(
                         f"PRINT_LABEL_OVERLAP {page.ordinal} {text} | {label.text}"
                     )
-            if page.composed and label.x >= 17 and label.y >= 25:
+            if page.composed and label.x >= 17 and label.y >= 40:
                 ink = label.x, label.y - 0.5, label.x + width, label.y + label.size
                 if any(stroke_hits_box(stroke, ink) for stroke in page.strokes):
                     raise ValueError(
@@ -624,7 +672,9 @@ def inspect_outputs(folder: Path, project: Project) -> dict:
             digest(
                 json_bytes(
                     {
-                        "strokes": [vars(line) for line in page.strokes],
+                        "strokes": [
+                            vars(line) for line in page.strokes if line.kind != "frame"
+                        ],
                         "ports": page.marks,
                     }
                 )

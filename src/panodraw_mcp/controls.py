@@ -201,7 +201,7 @@ def field(c, branch, y):
         # Functional sensor mark. The draft does not assign the actual transistor pinout.
         c.shape(d, "pnp_function", (53, y - 6), (53, y - 24))
         c.shape(d, "pnp_function", (53, y - 10), (65, y - 5))
-        c.shape(d, "pnp_function", (65, y - 5), (61, y - 6.5), (62, y - 3.8))
+        c.shape(d, "pnp_function", (63, y - 3.4), (58, y - 7.92), (64, y - 8.7))
         c.shape(d, "pnp_function", (53, y - 20), (65, y - 25))
     elif branch.device_kind == "pulse_sensor":
         c.shape(
@@ -236,6 +236,8 @@ def paired(c, diagram):
     right = c.owner(*diagram.right_ports, kind={"drive", "load", "network", "custom"})
     c.device_caption((31, 237), left, "", 117)
     c.device_caption((314, 237), right, "", 91)
+    if diagram.rating:
+        c.label((314, 223), diagram.rating, 91)
     if diagram.right_kind == "resistor":
         c.control_symbols.add(right.id)
     c.box(left, "paired_device", 30, 110, 121, 219)

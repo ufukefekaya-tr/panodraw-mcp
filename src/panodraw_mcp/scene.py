@@ -6,7 +6,7 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 
 from .model import Project, index
-from .typography import text_width, wrap
+from .typography import FONT, TECHNICAL_FONT, drawing_font, text_width, wrap
 
 
 @dataclass
@@ -42,6 +42,8 @@ class Page:
     marks: list[tuple[float, float]] = field(default_factory=list)
     labels: list[Label] = field(default_factory=list)
     composed: bool = False
+    font: str = FONT
+    view: str = "TECHNICAL"
 
 
 def snapshot(pages):
@@ -87,6 +89,14 @@ def circuit_paths(wires, terminals, device_paths, port_order):
 
 
 def make_scene(p: Project, view: str) -> list[Page]:
+    font = TECHNICAL_FONT if view == "TECHNICAL" else FONT
+    with drawing_font(font):
+        return _make_scene(p, view, font)
+
+
+def _make_scene(p: Project, view: str, font: str) -> list[Page]:
+    from .document import decorate
+
     width, height = (420, 297) if p.profile.paper == "A3" else (297, 210)
     pitch = 32 if view == "TECHNICAL" else 28
     left, right = 50, width - 50
@@ -113,7 +123,7 @@ def make_scene(p: Project, view: str) -> list[Page]:
     if p.diagrams:
         from .diagrams import Composition
 
-        composer = Composition(p, (width, height), occurrences)
+        composer = Composition(p, (width, height), occurrences, view)
         for diagram in sorted(p.diagrams, key=lambda d: d.id):
             page, bridges, functional_refs = composer.draw(diagram, len(pages) + 1)
             pages.append(page)
@@ -297,6 +307,8 @@ def make_scene(p: Project, view: str) -> list[Page]:
                 Label(*anchor, text, 2.5, 52, target_no, (target_x, target_y), (x, y))
             )
     for page in pages:
+        page.font = font
+        page.view = view
         decorate(p, page, len(pages), view)
     return pages
 
@@ -483,37 +495,3 @@ def add_endpoint(
         polygon = [(xa, y - 2), (xa, y + 2), (xb, y + 2), (xb, y - 2), (xa, y - 2)]
         for a, b in zip(polygon, polygon[1:], strict=False):
             page.strokes.append(Stroke(a, b))
-
-
-def decorate(p: Project, page: Page, total: int, view: str):
-    w, h = page.width, page.height
-    for y in (9, 24, h - 21, h - 9):
-        page.strokes.append(Stroke((9, y), (w - 9, y)))
-    for x in (9, w - 9):
-        page.strokes.append(Stroke((x, 9), (x, h - 9)))
-    for c in range(p.profile.columns):
-        x = 9 + c * (w - 18) / p.profile.columns
-        page.labels.append(
-            Label(x + 4, h - 17, str(c + p.profile.column_origin), width=15)
-        )
-    for r in range(5):
-        page.labels.append(Label(11, h - 26 - r * (h - 45) / 5, chr(65 + r), width=10))
-    notice = (
-        "TASLAK / İMALAT İÇİN DEĞİLDİR"
-        if p.profile.language == "tr"
-        else "REVIEW DRAFT / NOT FOR CONSTRUCTION"
-    )
-    page.labels.extend(
-        (
-            Label(21, h - 31, page.title, 4, w - 46),
-            Label(12, 17, p.title, 3, w * 0.43),
-            Label(
-                w * 0.50,
-                17,
-                f"{p.document}  |  {p.revision}  |  {p.issue_date}",
-                width=w * 0.45,
-            ),
-            Label(12, 11, notice, width=w * 0.49),
-            Label(w * 0.63, 11, f"{view}  {page.ordinal}/{total}", width=w * 0.32),
-        )
-    )
