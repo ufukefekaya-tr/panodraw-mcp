@@ -124,6 +124,8 @@ def make_scene(p: Project, view: str) -> list[Page]:
             )
         used = composer.used
         reference_tags = composer.reference_tags
+    if p.profile.require_functional_controls:
+        control_coverage(p, composer if p.diagrams else None, drawn_bridges)
     groups = defaultdict(list)
     for w in p.wires:
         if w.id not in used:
@@ -299,6 +301,48 @@ def make_scene(p: Project, view: str) -> list[Page]:
     return pages
 
 
+def control_coverage(project, composer, drawn):
+    wired = {port for wire in project.wires for port in (wire.a, wire.b)}
+    devices = index(project, "devices")
+    ports = index(project, "ports")
+    expected_paths = {
+        path.id
+        for path in project.device_paths
+        if devices[ports[path.a].device].kind in {"relay", "contactor"}
+        and (path.a in wired or path.b in wired)
+    }
+    expected_symbols = {
+        port.device
+        for port in project.ports
+        if port.id in wired and devices[port.device].kind in {"sensor", "load"}
+    }
+    expected_channels = {channel.id for channel in project.channels}
+    missing = expected_paths - drawn
+    missing |= expected_symbols - (composer.control_symbols if composer else set())
+    missing |= expected_channels - (composer.control_channels if composer else set())
+    if missing:
+        raise ValueError(
+            f"FUNCTIONAL_CONTROL_COVERAGE_MISSING {', '.join(sorted(missing))}"
+        )
+
+
+def stroke_hits_box(stroke, box):
+    start, finish = 0.0, 1.0
+    for axis in (0, 1):
+        coordinate = stroke.a[axis]
+        delta = stroke.b[axis] - coordinate
+        low, high = box[axis], box[axis + 2]
+        if delta == 0:
+            if not low <= coordinate <= high:
+                return False
+            continue
+        a, b = sorted(((low - coordinate) / delta, (high - coordinate) / delta))
+        start, finish = max(start, a), min(finish, b)
+        if start > finish:
+            return False
+    return True
+
+
 def place_reference(page, x, y, text):
     width = text_width(text, 2.5)
     offsets = (4, -width - 4, 13, -width - 13)
@@ -334,7 +378,9 @@ def place_reference(page, x, y, text):
                 and other_bottom - 0.4 < box[3]
                 for other_left, other_bottom, right, top in occupied
             ):
-                return left, bottom
+                ink_box = (box[0] - 0.45, box[1] - 0.45, box[2] + 0.45, box[3] + 0.45)
+                if not any(stroke_hits_box(stroke, ink_box) for stroke in page.strokes):
+                    return left, bottom
     raise ValueError(f"NO_REFERENCE_LABEL_SPACE {page.family} {text}")
 
 

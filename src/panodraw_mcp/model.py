@@ -235,7 +235,120 @@ class HeatingDiagram(Record):
     load: Annotated[list[Key], Field(min_length=2, max_length=2)]
 
 
-Diagram = Annotated[DriveDiagram | HeatingDiagram, Field(discriminator="kind")]
+class RelayCircuit(Record):
+    coil: Key
+    contact: Key
+    unused_contact: Key | None = None
+    channel: Key
+    common: Key | None = None
+    feed: Key
+    outlet: Key
+    load_kind: Literal["solenoid", "lamp"] | None = None
+    load_ports: Annotated[list[Key], Field(min_length=2, max_length=2)] | None = None
+    return_terminal: Key | None = None
+    return_source: Key | None = None
+
+
+class RelayDiagram(Record):
+    kind: Literal["relay_outputs"]
+    id: Key
+    title: Text
+    source: Key
+    circuits: Annotated[list[RelayCircuit], Field(min_length=1, max_length=2)]
+
+
+class FieldSupply(Record):
+    port: Key
+    terminal: Key
+    feed: Key
+
+
+class FieldCircuit(Record):
+    channel: Key
+    signal_terminal: Key
+    device_kind: Literal[
+        "pnp_no", "pulse_sensor", "sensor", "pushbutton", "stop_contact", "open"
+    ]
+    signal: Key | None = None
+    supply: FieldSupply | None = None
+    return_supply: FieldSupply | None = None
+
+
+class FieldDiagram(Record):
+    kind: Literal["field_inputs"]
+    id: Key
+    title: Text
+    source: Key
+    circuits: Annotated[list[FieldCircuit], Field(min_length=1, max_length=2)]
+
+
+class PairDiagram(Record):
+    kind: Literal["device_pair"]
+    id: Key
+    title: Text
+    source: Key
+    left_ports: Annotated[list[Key], Field(min_length=2, max_length=2)]
+    right_ports: Annotated[list[Key], Field(min_length=2, max_length=2)]
+    right_kind: Literal["network", "resistor"]
+    terminals: Annotated[list[Key], Field(min_length=2, max_length=2)] | None = None
+
+
+class DistributionDiagram(Record):
+    kind: Literal["terminal_distribution"]
+    id: Key
+    title: Text
+    source: Key
+    chains: Annotated[list[list[Key]], Field(min_length=1, max_length=4)]
+    crosslinks: list[Annotated[list[Key], Field(min_length=2, max_length=2)]] = Field(
+        default_factory=list
+    )
+
+
+class SupplyDiagram(Record):
+    kind: Literal["dc_supply"]
+    id: Key
+    title: Text
+    source: Key
+    breaker: Key
+    feed: Key
+    neutral_feed: Key
+    line_upstream: Key | None = None
+    neutral_upstream: Key | None = None
+    earth_feed: Key
+    line: Key
+    neutral: Key
+    earth: Key
+    positive: Key
+    return_port: Key
+    positive_terminal: Key
+    return_terminal: Key
+
+
+class DCPort(Record):
+    port: Key
+    feed: Key
+    designation: Text | None = None
+
+
+class DCConsumers(Record):
+    kind: Literal["dc_consumers"]
+    id: Key
+    title: Text
+    source: Key
+    groups: Annotated[list[list[DCPort]], Field(min_length=1, max_length=3)]
+
+
+Diagram = Annotated[
+    DriveDiagram
+    | HeatingDiagram
+    | RelayDiagram
+    | FieldDiagram
+    | PairDiagram
+    | DistributionDiagram
+    | SupplyDiagram
+    | DCConsumers,
+    Field(discriminator="kind"),
+]
 
 
 class Profile(Record):
@@ -243,6 +356,7 @@ class Profile(Record):
     language: Literal["en", "tr"] = "en"
     columns: Annotated[int, Field(ge=2, le=12)] = 8
     column_origin: Literal[0, 1] = 1
+    require_functional_controls: bool = False
 
 
 class Project(Record):

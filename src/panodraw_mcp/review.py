@@ -38,6 +38,7 @@ class Retest(Record):
 class ReviewGoal(Record):
     id: Key
     objective: Text
+    coverage: Literal["findings", "all_sheets"] = "findings"
 
 
 class Candidate(Record):
@@ -147,10 +148,30 @@ def review(
         _, current_model = workspace.read(project_id)
         path = workspace.inside("projects", slug(project_id), "review.json")
         if operation == "start":
-            if path.exists() or expected_state_sha256 is not None:
-                raise ValueError("REVIEW_ALREADY_STARTED")
+            previous = []
+            if path.exists():
+                old = json.loads(path.read_bytes())
+                if expected_state_sha256 != digest(json_bytes(old)):
+                    raise ValueError("STALE_REVIEW_STATE")
+                rounds = old["rounds"]
+                if (
+                    old["open_findings"]
+                    or not rounds
+                    or not rounds[-1]["decision"]
+                    or rounds[-1]["decision"]["verdict"] != "ACCEPT"
+                ):
+                    raise ValueError("REVIEW_GOAL_IS_STILL_OPEN")
+                previous = [
+                    *old.get("prior_goals", []),
+                    {"goal": old["goal"], "rounds": rounds},
+                ]
+                if any(item["goal"]["id"] == goal.id for item in previous):
+                    raise ValueError("REVIEW_GOAL_ID_ALREADY_USED")
+            elif expected_state_sha256 is not None:
+                raise ValueError("STALE_REVIEW_STATE")
             state = {
                 "goal": goal.model_dump(mode="json"),
+                "prior_goals": previous,
                 "rounds": [],
                 "open_findings": {},
             }
@@ -222,6 +243,14 @@ def _decide(
     opened = {(item.profile, item.page) for item in decision.opened}
     if {view for view, _ in opened} != {"TECHNICAL", "SIMPLE"}:
         raise ValueError("REVIEW_REQUIRES_BOTH_PDF_DXF_PROFILES")
+    if decision.verdict == "ACCEPT" and state["goal"].get("coverage") == "all_sheets":
+        expected = {
+            (view, page)
+            for view, profile in manifest["profiles"].items()
+            for page in range(1, profile["pages"] + 1)
+        }
+        if opened != expected:
+            raise ValueError("REVIEW_REQUIRES_EVERY_PDF_DXF_SHEET")
     for item in [
         *decision.opened,
         *(f.evidence for f in decision.findings),

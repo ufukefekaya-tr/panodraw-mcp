@@ -4,7 +4,8 @@ from collections import defaultdict
 from itertools import pairwise
 from math import cos, pi, sin
 
-from .model import DriveDiagram, index, required
+from .controls import draw_controls
+from .model import DriveDiagram, HeatingDiagram, index, required
 from .scene import Label, Page, Stroke, draw_device_path
 from .typography import wrap
 
@@ -26,6 +27,7 @@ class Composition:
                 "nets",
                 "cables",
                 "cores",
+                "channels",
             )
         }
         self.by_ends = defaultdict(list)
@@ -33,12 +35,21 @@ class Composition:
             self.by_ends[frozenset((wire.a, wire.b))].append(wire)
         self.used = set()
         self.reference_tags = {}
+        self.control_channels = set()
+        self.control_symbols = set()
         self.terminal_by_port = {
             port: t for t in project.terminals for port in (t.inner, t.outer)
         }
 
     def get(self, table, key):
         return required(self.tables[table], key, self.page.family)
+
+    def has_wire(self, a, b):
+        return frozenset((a, b)) in self.by_ends
+
+    def assert_open(self, port):
+        if any(port in ends for ends in self.by_ends):
+            raise ValueError(f"DIAGRAM_OPEN_PIN_IS_WIRED {port}")
 
     def owner(self, *pins, kind=None):
         devices = {self.get("ports", pin).device for pin in pins if pin is not None}
@@ -187,8 +198,7 @@ class Composition:
             )
 
     def open_port(self, port, xy, label):
-        if any(port in ends for ends in self.by_ends):
-            raise ValueError(f"DIAGRAM_OPEN_PIN_IS_WIRED {port}")
+        self.assert_open(port)
         self.port(port, xy, label=label)
 
     def drive(self, diagram):
@@ -380,6 +390,10 @@ class Composition:
 
         self.port(d.coil_supply, (32, 66), (20, 74), show_owner=True)
         self.port(d.coil_return, (349, 66), (334, 74), show_owner=True)
+        self.control_channels.update(
+            row.id for row in self.project.channels if row.port == d.coil_return
+        )
+        self.control_symbols.add(load.id)
         coil_a = (
             coil.a if frozenset((coil.a, d.coil_supply)) in self.by_ends else coil.b
         )
@@ -402,6 +416,8 @@ class Composition:
         self.anchors, self.paths, self.terminals, self.relations = {}, set(), set(), []
         if isinstance(diagram, DriveDiagram):
             self.drive(diagram)
-        else:
+        elif isinstance(diagram, HeatingDiagram):
             self.heating(diagram)
+        else:
+            draw_controls(self, diagram)
         return self.page, self.paths | self.terminals, self.relations

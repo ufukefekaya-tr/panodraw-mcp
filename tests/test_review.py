@@ -6,12 +6,12 @@ from panodraw_mcp.scene import Page, Stroke
 from panodraw_mcp.service import Panodraw
 
 
-def evidence(build, profile):
+def evidence(build, profile, page=1):
     return dict(
         profile=profile,
-        page=1,
+        page=page,
         pdf_sha256=build["artifacts"][f"{profile}/drawing.pdf"],
-        dxf_sha256=build["artifacts"][f"{profile}/sheet-0001.dxf"],
+        dxf_sha256=build["artifacts"][f"{profile}/sheet-{page:04}.dxf"],
     )
 
 
@@ -150,6 +150,95 @@ def test_review_survives_red_and_retests_the_exact_artifacts(active):
     still_red = decide(candidate, new_manifest, opened, "RED", retests=retests[:1])
     assert list(still_red["open_findings"]) == ["geometry"]
     assert still_red["status"] == "REQUIRES_REVISION"
+
+
+def test_whole_package_review_requires_every_sheet_before_starting_another_goal(active):
+    _, cli, project = active
+
+    def call(name, **kwargs):
+        return cli(name, project_id=project["id"], **kwargs)
+
+    build = call(
+        "drawing",
+        operation="build",
+        build_id="all",
+        expected_sha256=project["model_sha256"],
+    )
+    manifest = call("verify", build_id="all")["manifest_sha256"]
+    state = call(
+        "review",
+        operation="start",
+        goal={"id": "full", "objective": "Review all sheets", "coverage": "all_sheets"},
+    )
+    state = call(
+        "review",
+        operation="submit",
+        expected_state_sha256=state["state_sha256"],
+        candidate={
+            "designer": "designer",
+            "build_id": "all",
+            "manifest_sha256": manifest,
+        },
+    )
+    partial = [evidence(build, view) for view in ("TECHNICAL", "SIMPLE")]
+    decision = {
+        "reviewer": "peer",
+        "verdict": "ACCEPT",
+        "manifest_sha256": manifest,
+        "opened": partial,
+    }
+    with pytest.raises(ValueError, match="REVIEW_REQUIRES_EVERY_PDF_DXF_SHEET"):
+        call(
+            "review",
+            operation="decide",
+            expected_state_sha256=state["state_sha256"],
+            decision=decision,
+        )
+    with pytest.raises(ValueError, match="REVIEW_GOAL_IS_STILL_OPEN"):
+        call(
+            "review",
+            operation="start",
+            expected_state_sha256=state["state_sha256"],
+            goal={"id": "followup", "objective": "New scope"},
+        )
+    decision["opened"] = [
+        evidence(build, view, page)
+        for view, profile in build["profiles"].items()
+        for page in range(1, profile["pages"] + 1)
+    ]
+    accepted = call(
+        "review",
+        operation="decide",
+        expected_state_sha256=state["state_sha256"],
+        decision=decision,
+    )
+    assert accepted["status"] == "ACCEPTED_REVIEW_DRAFT"
+    followup = call(
+        "review",
+        operation="start",
+        expected_state_sha256=accepted["state_sha256"],
+        goal={"id": "followup", "objective": "New scope"},
+    )
+    assert followup["status"] == "AWAITING_CANDIDATE"
+    assert followup["prior_goals"][0]["rounds"][0]["decision"]["verdict"] == "ACCEPT"
+
+
+def test_wiring_rows_cannot_pass_functional_control_gate(active):
+    _, cli, project = active
+    state = cli(
+        "design",
+        project_id=project["id"],
+        expected_sha256=project["model_sha256"],
+        commands=[{"op": "profile", "profile": {"require_functional_controls": True}}],
+    )
+    with pytest.raises(ValueError, match="FUNCTIONAL_CONTROL_COVERAGE_MISSING"):
+        cli(
+            "drawing",
+            project_id=project["id"],
+            operation="build",
+            build_id="generic",
+            expected_sha256=state["model_sha256"],
+        )
 
 
 def test_bent_wire_is_one_unbranched_physical_conductor():

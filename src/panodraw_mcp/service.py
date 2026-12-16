@@ -434,7 +434,14 @@ class Panodraw:
             return build(self.workspace, project_id, build_id, expected_sha256)
         p, sha = self.workspace.read(project_id)
         views = {
-            v: [{"ordinal": pg.ordinal, "family": pg.family} for pg in make_scene(p, v)]
+            v: [
+                {
+                    "ordinal": pg.ordinal,
+                    "family": pg.family,
+                    "representation": "functional" if pg.composed else "wiring",
+                }
+                for pg in make_scene(p, v)
+            ]
             for v in ("TECHNICAL", "SIMPLE")
         }
         return {"model_sha256": sha, "profiles": views}

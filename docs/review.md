@@ -13,8 +13,8 @@ Use the same `review` actions over MCP and the CLI. Each project stores a local 
 
 1. Record each finding with a stable ID, the reviewed page, what is wrong and a concrete acceptance test.
 2. Read the open findings on resume. Change the source model or rendering engine. Build a newly named archive and verify it.
-3. Submit the current manifest and ask an independent reviewer to reopen the actual PDF and DXF. Include a retest for every resolved finding. Keep any remaining findings open and repeat.
-4. Treat the goal as accepted when its current manifest returns `ACCEPTED_REVIEW_DRAFT`. A change of model makes the earlier candidate stale.
+3. Submit the current manifest and ask an independent reviewer to reopen the actual PDF and DXF. For a whole-project goal, set `coverage` to `all_sheets` to require evidence from every sheet in both profiles. Include a retest for every resolved finding. Keep any remaining findings open and repeat.
+4. Treat the goal as accepted when its current manifest returns `ACCEPTED_REVIEW_DRAFT`. A change of model makes the earlier candidate stale. A fresh goal uses a distinct ID and the accepted state hash, and preserves the earlier review under `prior_goals`.
 
 Geometry findings cite plotted wire IDs. The retest must reopen the original profile on a sheet containing the same wire IDs, and the old sheet geometry must be absent from that profile. A title edit leaves that hash unchanged. The geometric guard is an input to an independent retest. It does not determine whether the changed drawing is correct. For a label-only finding, explicitly set `geometry_required` to false.
 
@@ -22,4 +22,6 @@ The local identities are declarations supplied by the caller. The service reject
 
 ## Composed sheets
 
-Add `diagrams` with the ordinary `design` upsert contract. Read the JSON schema through `project`. The supported kinds are `drive_power` and `transformer_heating`. Map each role to source-backed ports, device functions and feedthrough terminals. The composer follows actual conductor edges. It rejects mismatched references, missing conductors and wired ports declared open. Contacts and windings remain symbol geometry. Bent conductors keep one physical wire ID.
+Add `diagrams` with the ordinary `design` upsert contract. Read the JSON schema through `project`. Available compositions cover drive power, transformer heating, relay outputs, field inputs, two-device paths, DC supplies and consumers, and terminal distribution. Map each role to source-backed ports, device functions and feedthrough terminals. The composer follows actual conductor edges. It rejects mismatched references, missing conductors and wired ports declared open. Contacts and windings remain symbol geometry. Bent conductors keep one physical wire ID.
+
+Set `profile.require_functional_controls` for a project requiring actual control schematics. The renderer reports device functions, field loads, sensors and PLC channels missing from composed drawings. `drawing plan` identifies any remaining wiring sheets and `verify` counts composed sheets. Declared open field and relay terminals have to be unwired in the model. The documented contact form and electrical arrangement determine the glyph. An electrical solenoid depiction needs no pneumatic spool or port assignments.

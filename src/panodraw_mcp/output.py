@@ -18,7 +18,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfgen.canvas import Canvas
 
 from .model import Project, index
-from .scene import Page, make_scene, snapshot
+from .scene import Page, make_scene, snapshot, stroke_hits_box
 from .store import Workspace, digest, file_digest, json_bytes
 from .typography import FONT, FONT_PATH, ensure_font, text_width
 
@@ -29,6 +29,7 @@ def engine_binding() -> dict:
     package = Path(__file__).parent
     files = (
         "automation.py",
+        "controls.py",
         "diagrams.py",
         "engineering.py",
         "model.py",
@@ -544,6 +545,12 @@ def inspect_layout(pages: list[Page]):
                     raise ValueError(
                         f"PRINT_LABEL_OVERLAP {page.ordinal} {text} | {label.text}"
                     )
+            if page.composed and label.x >= 17 and label.y >= 25:
+                ink = label.x, label.y - 0.5, label.x + width, label.y + label.size
+                if any(stroke_hits_box(stroke, ink) for stroke in page.strokes):
+                    raise ValueError(
+                        f"PRINT_LABEL_INTERSECTS_SCHEMATIC {page.ordinal} {label.text}"
+                    )
             boxes.append((label.text, box))
             if label.target_page is not None:
                 anchor = (page.ordinal, label.reference_xy)
@@ -626,6 +633,7 @@ def inspect_outputs(folder: Path, project: Project) -> dict:
         ]
         results[view] = {
             "pages": len(planned),
+            "functional_pages": sum(page.composed for page in planned),
             "geometry_sha256": digest(json_bytes(by_sheet)),
             "sheet_geometry_sha256": by_sheet,
             "wires": count,
