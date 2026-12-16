@@ -13,6 +13,7 @@ from pathlib import Path
 from filelock import FileLock
 from pydantic import TypeAdapter
 
+from .integrity import require_integrity
 from .model import Digest, Key, Project
 
 WINDOWS_RESERVED = {
@@ -98,6 +99,7 @@ class Workspace:
     def create(self, project: Project) -> tuple[Project, str]:
         if project.revision != 1 or project.parent is not None:
             raise ValueError("INVALID_INITIAL_REVISION")
+        require_integrity(project)
         path = self.inside("projects", slug(project.id), "project.json")
         with self.lock():
             path.parent.mkdir(parents=True, exist_ok=False)
@@ -139,6 +141,7 @@ class Workspace:
         candidate["parent"] = expected
         payload = json_bytes(candidate)
         result = Project.model_validate_json(payload)
+        require_integrity(result)
         path = self.inside("projects", slug(project.id), "project.json")
         history = self.inside("projects", project.id, "history", expected + ".json")
         history.parent.mkdir(exist_ok=True)

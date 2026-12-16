@@ -18,6 +18,7 @@ from pypdf import PdfReader
 from pypdf.generic import ContentStream
 from reportlab.pdfgen.canvas import Canvas
 
+from .integrity import require_integrity
 from .model import Project, index
 from .scene import Page, make_scene, snapshot, stroke_hits_box
 from .store import Workspace, digest, file_digest, json_bytes
@@ -42,6 +43,8 @@ def engine_binding() -> dict:
         "diagrams.py",
         "document.py",
         "engineering.py",
+        "iec.py",
+        "integrity.py",
         "model.py",
         "output.py",
         "scene.py",
@@ -518,6 +521,7 @@ def build(workspace: Workspace, project_id: str, build_id: str, expected: str) -
         p, sha = workspace.read(project_id)
         if sha != expected:
             raise ValueError("STALE_MODEL")
+        require_integrity(p)
         if not p.wires or check(p, "connectivity")["status"] == "FAIL":
             raise ValueError("DRAWING_REQUIRES_VALID_CONNECTED_NETS")
         target = workspace.build_path(project_id, build_id)
@@ -725,6 +729,24 @@ def inspect_outputs(folder: Path, project: Project) -> dict:
             )
             for page in planned
         ]
+        # inspect_dxf has matched every label, including insertion and font.
+        # inspect_pdf checks every planned text on its actual page. Separately
+        # detect truncation or omission of a required title-block identity.
+        pdf_links = inspect_pdf(sub / "drawing.pdf", planned)
+        identity_errors = []
+        for page in planned:
+            expected = Counter(
+                [
+                    project.document,
+                    str(project.revision),
+                    project.issue_date.isoformat(),
+                    f"{page.ordinal:02d}/{len(planned):02d}",
+                    page.family.upper(),
+                ]
+            )
+            title = Counter(label.text for label in page.labels if label.y < 39)
+            if expected - title:
+                identity_errors.append(page.ordinal)
         results[view] = {
             "pages": len(planned),
             "functional_pages": sum(page.composed for page in planned),
@@ -732,7 +754,8 @@ def inspect_outputs(folder: Path, project: Project) -> dict:
             "sheet_geometry_sha256": by_sheet,
             "wires": count,
             "network_links": links,
-            "pdf_links": inspect_pdf(sub / "drawing.pdf", planned),
+            "pdf_links": pdf_links,
+            "identity_errors": identity_errors,
             "scene_sha256": digest(json_bytes(snapshot(planned))),
         }
     for name, expected in list_rows(project).items():

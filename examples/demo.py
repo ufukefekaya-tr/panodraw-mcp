@@ -42,7 +42,14 @@ def requests(include_motor=True):
     for phase, role in [("l1", "line"), ("l2", "line"), ("l3", "line"), ("pe", "pe")]:
         put("potentials", id=phase, label=phase.upper(), role=role)
         put("nets", id=phase, potential=phase)
-        put("ports", id=f"src-{phase}", label=phase.upper(), device="supply", role=role)
+        put(
+            "ports",
+            id=f"src-{phase}",
+            label=phase.upper(),
+            device="supply",
+            role=role,
+            pe_origin=role == "pe",
+        )
         put("ports", id=f"dist-{phase}", label=phase.upper(), device="dist", role=role)
         put(
             "wires",

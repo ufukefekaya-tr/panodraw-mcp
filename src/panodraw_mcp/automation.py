@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from .integrity import check_three_phase_feed
 from .model import Key, Project, Record, Text, index, required
 
 LINK_PORTS = {
@@ -70,8 +71,7 @@ def drive_branch(project: Project, req: DriveBranch) -> dict:
 
     lines = [feed(port, "line") for port in req.line_ports]
     pe_net = feed(req.pe_port, "pe")
-    if len({net.potential for net in lines}) != 3:
-        raise ValueError("THREE_DISTINCT_LINE_POTENTIALS_REQUIRED")
+    check_three_phase_feed([potentials[net.potential] for net in lines])
     if req.kind == "vfd" and req.feedback_cable is not None:
         raise ValueError("FEEDBACK_PORT_PAIR_ONLY_FOR_SERVO_TEMPLATE")
     if req.motor_cores and not req.motor_cable:

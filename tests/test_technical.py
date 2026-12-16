@@ -110,12 +110,18 @@ def test_dc_crosslinks_and_feed_labels_stay_on_their_own_rows(active):
         for i in range(4)
     ]
     ports = [
-        Port(id=f"{side}{i}", label=side, device=f"d{i}", source=src)
+        Port(id=f"{side}{i}", label=side, device=f"d{i}", role="positive", source=src)
         for i in range(4)
         for side in ("a", "b")
     ]
     ports.extend(
-        Port(id=f"pin{i}", label=f"P{i}", device="controller", source=src)
+        Port(
+            id=f"pin{i}",
+            label=f"P{i}",
+            device="controller",
+            role="positive",
+            source=src,
+        )
         for i in range(4)
     )
     supply = Potential(id="plus", label="P", role="positive", source=src)

@@ -26,7 +26,9 @@ from .engineering import (
     motor_current,
     motor_feeder,
     reachable,
+    rollup,
 )
+from .integrity import number_key, require_integrity
 from .model import (
     RECORD_TYPES,
     Digest,
@@ -289,6 +291,7 @@ class Panodraw:
             candidate = materialize()
             if candidate["diagrams"]:
                 preview = Project.model_validate_json(json_bytes(candidate))
+                require_integrity(preview)
                 inspect_layout(make_scene(preview))
             return info(*self.workspace.commit(p, sha, candidate))
 
@@ -379,8 +382,9 @@ class Panodraw:
                     else ""
                 )
 
+            compare = number_key if kind == "wire" else str.casefold
             used = {
-                (group(row), row[field].casefold())
+                (group(row), compare(row[field]))
                 for row in rows.values()
                 if row[field] and row["id"] not in targets
             }
@@ -388,14 +392,16 @@ class Panodraw:
             assigned = {}
             for row in selected:
                 value = f"{prefix or ''}{number}"
-                while (group(row), value.casefold()) in used:
+                while (group(row), compare(value)) in used:
                     number += 1
                     value = f"{prefix or ''}{number}"
                 if row[field] != value:
                     row[field] = value
                     assigned[row["id"]] = value
-                used.add((group(row), value.casefold()))
+                used.add((group(row), compare(value)))
                 number += 1
+            if not assigned:
+                require_integrity(p)
             return {
                 **(
                     info(*self.workspace.commit(p, sha, data))
@@ -409,16 +415,33 @@ class Panodraw:
         self, project_id: Key, scope: Scope = "all", build_id: Key | None = None
     ) -> dict[str, Any]:
         p, sha = self.workspace.read(project_id)
-        if scope == "iec":
+        if build_id is not None and scope not in {"all", "drawing", "iec"}:
+            raise ValueError("BUILD_ID_REQUIRES_DRAWING_IEC_OR_ALL")
+        readback = verify(self.workspace, project_id, build_id) if build_id else None
+        if readback and (readback["model_sha256"] != sha or not readback["current"]):
+            raise ValueError(
+                "IEC_BUILD_REVISION_MISMATCH"
+                if scope == "iec"
+                else "BUILD_REVISION_MISMATCH"
+            )
+        report = check(p, scope, readback)
+        if scope in {"all", "iec"}:
             from .iec import assess
 
-            result = verify(self.workspace, project_id, build_id) if build_id else None
-            if result and result["model_sha256"] != sha:
-                raise ValueError("IEC_BUILD_REVISION_MISMATCH")
-            return {**assess(p, result), "model_sha256": sha}
-        if build_id is not None:
-            raise ValueError("BUILD_ID_ONLY_FOR_IEC_SCOPE")
-        return {**check(p, scope), "model_sha256": sha}
+            standards = assess(p, readback)
+            if scope == "iec":
+                report = standards
+            else:
+                report["rules"].extend(standards["rules"])
+                report["status"] = rollup(report["rules"])
+                report["conformity"] = standards["conformity"]
+        if readback:
+            report.update(
+                build_id=build_id, manifest_sha256=readback["manifest_sha256"]
+            )
+        if scope in {"all", "drawing"}:
+            report["artifact_verified"] = readback is not None
+        return {**report, "model_sha256": sha}
 
     def drawing(
         self,
@@ -432,6 +455,7 @@ class Panodraw:
                 raise ValueError("BUILD_ID_AND_MODEL_HASH_REQUIRED")
             return build(self.workspace, project_id, build_id, expected_sha256)
         p, sha = self.workspace.read(project_id)
+        require_integrity(p)
         views = {
             v: [
                 {

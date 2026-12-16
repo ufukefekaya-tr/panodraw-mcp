@@ -22,6 +22,8 @@ Digest = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
 Number = Annotated[str, StringConstraints(pattern=r"^[0-9]+$")]
 Direction = Literal["DI", "DO", "AI", "AO"]
 Role = Literal["signal", "line", "neutral", "pe", "positive", "return", "data"]
+Voltage = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+CurrentType = Literal["ac", "dc"]
 
 
 class Record(BaseModel):
@@ -99,6 +101,9 @@ class Port(Record):
     source: Key
     physical_pin: Text | None = None
     pin_source: Key | None = None
+    voltage_v: Voltage | None = None
+    current_type: CurrentType | None = None
+    pe_origin: bool = False
 
 
 class Potential(Record):
@@ -106,6 +111,9 @@ class Potential(Record):
     label: Text
     role: Role
     source: Key
+    voltage_v: Voltage | None = None
+    current_type: CurrentType | None = None
+    phase: Key | None = None
 
 
 class Net(Record):
@@ -456,10 +464,12 @@ def validate_graph(p: Project) -> None:
     for n in p.nets:
         required(tables["potentials"], n.potential, f"{n.id}.potential")
     for d in p.devices:
-        if bool(d.model) != bool(d.part_source):
+        if (d.model and not d.part_source) or (
+            d.part_source and not (d.model or d.manufacturer)
+        ):
             raise ValueError(f"PART_EVIDENCE_REQUIRED {d.id}")
         if d.part_source:
-            check_manufacturer(sources, d.part_source, d.id)
+            check_legacy_binding(sources, d.part_source, d.id)
     for port in p.ports:
         required(tables["devices"], port.device, f"{port.id}.device")
         if port.interface and port.role != "data":
@@ -467,7 +477,7 @@ def validate_graph(p: Project) -> None:
         if bool(port.physical_pin) != bool(port.pin_source):
             raise ValueError(f"PIN_EVIDENCE_REQUIRED {port.id}")
         if port.pin_source:
-            check_manufacturer(sources, port.pin_source, port.id)
+            check_legacy_binding(sources, port.pin_source, port.id)
     unique(
         ((x.device, x.physical_pin.casefold()) for x in p.ports if x.physical_pin),
         "physical pin",
@@ -564,7 +574,8 @@ def validate_graph(p: Project) -> None:
     )
 
 
-def check_manufacturer(sources: dict, key: str, subject: str) -> None:
+def check_legacy_binding(sources: dict, key: str, subject: str) -> None:
+    """Parse historical v1 records. New claims are checked in integrity.py."""
     source = required(sources, key, f"{subject}.evidence")
     if source.kind not in {"manufacturer", "synthetic"}:
         raise ValueError(f"MANUFACTURER_EVIDENCE_REQUIRED {subject}")

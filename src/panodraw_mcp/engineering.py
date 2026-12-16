@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from .integrity import check_three_phase_feed, integrity_issues, manufacturer_claims
 from .model import Key, Project, Record, Text, index, required
 
 
@@ -49,8 +50,7 @@ def motor_feeder(project: Project, req: MotorFeeder) -> dict:
         return net.id
 
     line_nets = [supply_net(port, "line") for port in req.line_ports]
-    if len({nets[net].potential for net in line_nets}) != 3:
-        raise ValueError("THREE_DISTINCT_LINE_POTENTIALS_REQUIRED")
+    check_three_phase_feed([potentials[nets[net].potential] for net in line_nets])
     pe_net = supply_net(req.pe_port, "pe")
     params = {"source": req.source}
     out = defaultdict(list)
@@ -157,7 +157,7 @@ def field_link(project: Project, req: FieldLink) -> dict:
     if plc.id == external.id or tables["devices"][plc.device].kind != "plc":
         raise ValueError("FIELD_LINK_REQUIRES_PLC_AND_FIELD_PORT")
     strip = required(tables["strips"], req.strip, "field_link.strip")
-    required(tables["potentials"], req.potential, "field_link.potential")
+    potential = required(tables["potentials"], req.potential, "field_link.potential")
     other_nets = {w.net for w in project.wires if {w.a, w.b} & {plc.id, external.id}}
     if other_nets or any(c.port == plc.id for c in project.channels):
         raise ValueError("FIELD_LINK_ENDPOINT_ALREADY_USED")
@@ -175,7 +175,13 @@ def field_link(project: Project, req: FieldLink) -> dict:
             )
         ],
         "ports": [
-            dict(id=key, device=f"{ident}-terminal", label=label, **params)
+            dict(
+                id=key,
+                device=f"{ident}-terminal",
+                label=label,
+                role=potential.role,
+                **params,
+            )
             for key, label in ((inner, "IN"), (outer, "OUT"))
         ],
         "terminals": [
@@ -255,16 +261,41 @@ def reachable(adjacency, start, excluded=None):
     return paths
 
 
-def check(p: Project, scope: str) -> dict:
+def rollup(rules: list[dict]) -> str:
+    statuses = {rule["status"] for rule in rules}
+    for status in ("FAIL", "NOT_RUN", "PASS"):
+        if status in statuses:
+            return status
+    return "NOT_APPLICABLE"
+
+
+def check(p: Project, scope: str, readback: dict | None = None) -> dict:
     results = []
 
-    def rule(code, status, objects=(), detail=None):
+    def rule(code, status, objects=(), detail=None, **evidence):
         results.append(
-            dict(code=code, status=status, objects=list(objects), detail=detail)
+            dict(
+                code=code,
+                status=status,
+                objects=list(objects),
+                detail=detail,
+                **evidence,
+            )
         )
 
     topology = {"all", "connectivity", "electrical"}
     if scope in topology:
+        failures = integrity_issues(p, include_unresolved=scope != "connectivity")
+        unassessed = failures.pop("CONTACT_PHASE_UNRESOLVED", [])
+        if unassessed:
+            rule(
+                "CONTACT_PHASE_UNRESOLVED",
+                "NOT_RUN",
+                unassessed,
+                "Distinct line potentials cross a contact without both phase identities.",
+            )
+        for code, objects in failures.items():
+            rule(code, "FAIL", objects)
         by_net = defaultdict(set)
         adjacency = graph(p)
         for w in p.wires:
@@ -277,7 +308,13 @@ def check(p: Project, scope: str) -> dict:
         ]
         rule(
             "NET_CONTINUITY",
-            "FAIL" if disconnected else "PASS" if p.wires else "NOT_RUN",
+            "FAIL"
+            if disconnected
+            else "PASS"
+            if by_net
+            else "NOT_APPLICABLE"
+            if p.wires
+            else "NOT_RUN",
             disconnected,
         )
         wired = {
@@ -291,7 +328,11 @@ def check(p: Project, scope: str) -> dict:
         )
         rule(
             "ACTIVE_IO_WIRED",
-            "FAIL" if unwired else "PASS" if p.channels else "NOT_APPLICABLE",
+            "FAIL"
+            if unwired
+            else "PASS"
+            if any(not c.spare for c in p.channels)
+            else "NOT_APPLICABLE",
             unwired,
         )
         terms = index(p, "terminals")
@@ -309,10 +350,62 @@ def check(p: Project, scope: str) -> dict:
                 wrong_terminal.append(channel.id)
         rule(
             "IO_TERMINAL_PATH",
-            "FAIL" if wrong_terminal else "PASS" if p.channels else "NOT_APPLICABLE",
+            "FAIL"
+            if wrong_terminal
+            else "PASS"
+            if any(c.terminal and not c.spare for c in p.channels)
+            else "NOT_APPLICABLE",
             wrong_terminal,
         )
     if scope in {"all", "electrical"}:
+        sources = index(p, "sources")
+        claims = []
+        for subject, key in manufacturer_claims(p):
+            source = sources.get(key)
+            invalid = (
+                subject in failures.get("MANUFACTURER_EVIDENCE_REQUIRED", ())
+                or subject in failures.get("PLACEHOLDER_CLAIM", ())
+                or key in failures.get("MANUFACTURER_DOCUMENT_SHA256_REQUIRED", ())
+                or (
+                    subject.startswith("channels/")
+                    and subject.split("/")[1]
+                    in failures.get("INVALID_CHANNEL_ADDRESS", ())
+                )
+            )
+            claims.append(
+                dict(
+                    subject=subject,
+                    source=key,
+                    document_sha256=source.document_sha256 if source else None,
+                    claim_status="INVALID" if invalid else "DECLARED_UNVERIFIED",
+                )
+            )
+        if claims:
+            rule(
+                "MANUFACTURER_CLAIMS",
+                "FAIL"
+                if any(c["claim_status"] == "INVALID" for c in claims)
+                else "NOT_RUN",
+                [c["subject"] for c in claims],
+                "A document locator and hash identify a declaration. The document and its claims remain independently unverified.",
+                claims=claims,
+            )
+        missing_power_data = [
+            pot.id
+            for pot in p.potentials
+            if (pot.role == "line" and not pot.phase)
+            or (
+                pot.role in {"line", "neutral", "positive", "return"}
+                and (pot.voltage_v is None or not pot.current_type)
+            )
+        ]
+        if missing_power_data:
+            rule(
+                "POWER_DATA_INCOMPLETE",
+                "NOT_RUN",
+                sorted(missing_power_data),
+                "Unknown nominal potentials and phase identities cannot be inferred from text.",
+            )
         unknown = [r.id for r in p.requirements if r.input_needed]
         unknown += [x.id for x in p.ports if x.physical_pin is None]
         unknown += [x.id for x in p.channels if not x.spare and x.address is None]
@@ -331,25 +424,30 @@ def check(p: Project, scope: str) -> dict:
     if scope in {"all", "layout"}:
         rule("PHYSICAL_PANEL_LAYOUT", "NOT_RUN")
     if scope in {"all", "drawing"}:
-        rule("DRAWING_READBACK", "NOT_RUN", detail="Use verify with a build ID")
+        verified = (
+            readback is not None
+            and readback.get("status") == "PASS"
+            and readback.get("current") is True
+        )
+        rule(
+            "DRAWING_READBACK",
+            "PASS" if verified else "FAIL" if readback is not None else "NOT_RUN",
+            detail="Verified package integrity"
+            if verified
+            else "Supply a current build ID",
+            basis="artifact",
+        )
     if scope in {"all", "release"}:
         rule(
             "MANUFACTURING_RELEASE",
             "NOT_RUN",
             detail="This version produces review drafts",
         )
-    statuses = {r["status"] for r in results}
     return dict(
         scope=scope,
         profile="panodraw.functional/v1",
         construction_release=False,
-        status="FAIL"
-        if "FAIL" in statuses
-        else "NOT_RUN"
-        if "NOT_RUN" in statuses
-        else "PASS"
-        if "PASS" in statuses
-        else "NOT_APPLICABLE",
+        status=rollup(results),
         rules=results,
     )
 

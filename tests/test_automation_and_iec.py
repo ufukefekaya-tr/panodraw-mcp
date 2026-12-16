@@ -83,10 +83,13 @@ def test_automation_drawings_count_copper_and_connector_links_separately(
     assert sum(row["protocol"] == "rs485" for row in network) == 2
     report = call("validate", scope="iec", build_id="new")
     checks = {x["code"]: x["status"] for x in report["rules"]}
-    assert report["status"] == "NOT_RUN" and report["evaluated_status"] == "PASS"
+    assert report["status"] == report["evaluated_status"] == "NOT_RUN"
     assert report["conformity"] == "NOT_ASSESSED"
-    assert checks["REFERENCE_AND_HYPERLINK_TARGET"] == "PASS"
-    assert checks["PROTECTIVE_BONDING_DRAWN_PATH"] == "PASS"
+    assert checks["DOCUMENT_IDENTIFICATION"] == "PASS"
+    assert checks["REFERENCE_AND_HYPERLINK_TARGET"] == "NOT_RUN"
+    assert checks["PDF_LINK_DESTINATIONS"] == "PASS"
+    assert checks["PROTECTIVE_BONDING_MODEL_PATH"] == "PASS"
+    assert checks["PROTECTIVE_BONDING_DRAWN_PATH"] == "NOT_RUN"
     assert checks["INSTALLATION_AND_MEASURED_CONTINUITY"] == "NOT_RUN"
 
 
@@ -136,5 +139,7 @@ def test_dead_pe_and_unicode_duplicate_reference_reported(automation_project):
     checks = {r["code"]: r for r in report["rules"]}
     assert report["status"] == "FAIL"
     assert checks["REFERENCE_IDENTITY"]["status"] == "FAIL"
-    assert checks["PROTECTIVE_BONDING_DRAWN_PATH"]["objects"] == ["servo-d-PE"]
+    assert checks["PROTECTIVE_BONDING_MODEL_PATH"]["objects"] == ["servo-d-PE"]
+    assert checks["PROTECTIVE_BONDING_DRAWN_PATH"]["status"] == "NOT_RUN"
+    assert checks["DOCUMENT_IDENTIFICATION"]["status"] == "NOT_RUN"
     assert checks["PAGE_FRAME_AND_LEGIBILITY"]["status"] == "NOT_RUN"
