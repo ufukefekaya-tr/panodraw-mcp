@@ -1,0 +1,1240 @@
+{
+  "schema_version": "panodraw.parts/v1",
+  "parts": [
+    {
+      "manufacturer": "Finder",
+      "order_code": "38.51.7.024.0050",
+      "family": "relay",
+      "variant": "38.51 · 24 V DC · 1 CO · box clamp",
+      "assembly": [
+        "34.51.7.024.0010",
+        "93.01.7.024"
+      ],
+      "document": {
+        "url": "https://cdn.findernet.com/app/uploads/S38EN.pdf",
+        "title": "Finder 38 Series · Relay interface modules",
+        "revision": "I-2026",
+        "sha256": "3e53d56c56bd127e8da9e206e1ba4b97fd6f8145a5ac5ff75eb93dcdf89c100c",
+        "pages": 20,
+        "rights": "reference_only",
+        "redistribution": "unknown"
+      },
+      "order": {
+        "page": 18,
+        "printed": "14",
+        "locator": "38.51.7.024.0050 in the first relay and socket table"
+      },
+      "variant_key": {
+        "page": 10,
+        "printed": "6",
+        "locator": "38.51/61 EMR ordering code, coil option 7"
+      },
+      "terminals": [
+        {
+          "connector": "socket",
+          "pin": "12",
+          "role": "NC",
+          "evidence": {
+            "page": 5,
+            "printed": "1",
+            "locator": "38.51/61 diagram, top contact"
+          },
+          "function_group": "pole-1"
+        },
+        {
+          "connector": "socket",
+          "pin": "11",
+          "role": "common",
+          "evidence": {
+            "page": 5,
+            "printed": "1",
+            "locator": "38.51/61 diagram, middle contact"
+          },
+          "function_group": "pole-1"
+        },
+        {
+          "connector": "socket",
+          "pin": "14",
+          "role": "NO",
+          "evidence": {
+            "page": 5,
+            "printed": "1",
+            "locator": "38.51/61 diagram, bottom contact"
+          },
+          "function_group": "pole-1"
+        },
+        {
+          "connector": "socket",
+          "pin": "A1",
+          "role": "coil",
+          "evidence": {
+            "page": 5,
+            "printed": "1",
+            "locator": "38.51/61 diagram, upper control input, non-polarized DC (coil specification below)"
+          },
+          "function_group": "coil"
+        },
+        {
+          "connector": "socket",
+          "pin": "A2",
+          "role": "coil",
+          "evidence": {
+            "page": 5,
+            "printed": "1",
+            "locator": "38.51/61 diagram, lower control input, non-polarized DC (coil specification below)"
+          },
+          "function_group": "coil"
+        }
+      ],
+      "unknowns": [
+        "Relay body pins outside the socket",
+        "Protection circuit topology",
+        "Measured cabinet coordinates",
+        "Commissioned wiring",
+        "Installed hardware revision"
+      ],
+      "scope": "All numbered external socket terminals",
+      "complete": true
+    },
+    {
+      "manufacturer": "Finder",
+      "order_code": "38.52.7.024.0050",
+      "family": "relay",
+      "variant": "38.52 · 24 V DC · 2 CO · box clamp",
+      "assembly": [
+        "41.52.9.024.0010",
+        "93.02.7.024"
+      ],
+      "document": {
+        "url": "https://cdn.findernet.com/app/uploads/S38EN.pdf",
+        "title": "Finder 38 Series · Relay interface modules",
+        "revision": "I-2026",
+        "sha256": "3e53d56c56bd127e8da9e206e1ba4b97fd6f8145a5ac5ff75eb93dcdf89c100c",
+        "pages": 20,
+        "rights": "reference_only",
+        "redistribution": "unknown"
+      },
+      "order": {
+        "page": 18,
+        "printed": "14",
+        "locator": "38.52.7.024.0050 in the 2 pole box clamp table"
+      },
+      "variant_key": {
+        "page": 10,
+        "printed": "6",
+        "locator": "38.52/62 ordering code, coil option 7"
+      },
+      "terminals": [
+        {
+          "connector": "socket",
+          "pin": "22",
+          "role": "NC",
+          "evidence": {
+            "page": 8,
+            "printed": "4",
+            "locator": "38.52/38.62 diagram, upper left"
+          },
+          "function_group": "pole-2"
+        },
+        {
+          "connector": "socket",
+          "pin": "21",
+          "role": "common",
+          "evidence": {
+            "page": 8,
+            "printed": "4",
+            "locator": "38.52/38.62 diagram, middle left"
+          },
+          "function_group": "pole-2"
+        },
+        {
+          "connector": "socket",
+          "pin": "24",
+          "role": "NO",
+          "evidence": {
+            "page": 8,
+            "printed": "4",
+            "locator": "38.52/38.62 diagram, lower left"
+          },
+          "function_group": "pole-2"
+        },
+        {
+          "connector": "socket",
+          "pin": "12",
+          "role": "NC",
+          "evidence": {
+            "page": 8,
+            "printed": "4",
+            "locator": "38.52/38.62 diagram, upper right"
+          },
+          "function_group": "pole-1"
+        },
+        {
+          "connector": "socket",
+          "pin": "11",
+          "role": "common",
+          "evidence": {
+            "page": 8,
+            "printed": "4",
+            "locator": "38.52/38.62 diagram, middle right"
+          },
+          "function_group": "pole-1"
+        },
+        {
+          "connector": "socket",
+          "pin": "14",
+          "role": "NO",
+          "evidence": {
+            "page": 8,
+            "printed": "4",
+            "locator": "38.52/38.62 diagram, lower right"
+          },
+          "function_group": "pole-1"
+        },
+        {
+          "connector": "socket",
+          "pin": "A1",
+          "role": "coil",
+          "evidence": {
+            "page": 8,
+            "printed": "4",
+            "locator": "38.52/38.62 diagram, upper control input"
+          },
+          "function_group": "coil"
+        },
+        {
+          "connector": "socket",
+          "pin": "A2",
+          "role": "coil",
+          "evidence": {
+            "page": 8,
+            "printed": "4",
+            "locator": "38.52/38.62 diagram, lower control input"
+          },
+          "function_group": "coil"
+        }
+      ],
+      "unknowns": [
+        "Relay body pins outside the socket",
+        "Protection circuit topology",
+        "Measured cabinet coordinates",
+        "Commissioned wiring",
+        "Installed hardware revision"
+      ],
+      "scope": "All numbered external socket terminals",
+      "complete": true
+    },
+    {
+      "manufacturer": "AutomationDirect",
+      "order_code": "ZL-RTB20-1",
+      "family": "terminal",
+      "variant": "ZIPLink · 20 circuits · 24 terminals · 24-pin connector",
+      "assembly": [],
+      "document": {
+        "url": "https://cdn.automationdirect.com/static/manuals/ziplinks/zl-rtb20-1.pdf",
+        "title": "ZL-RTB20-1-DS · Feedthrough connector module",
+        "revision": "1st Ed. 8/29/2016",
+        "sha256": "6f3ac5ce5e7943c12611d32de9971c4715c64cc6bbd3801da3af0972488cd080",
+        "pages": 2,
+        "rights": "reference_only",
+        "redistribution": "unknown"
+      },
+      "order": {
+        "page": 2,
+        "printed": "2",
+        "locator": "Document number and edition, lower right"
+      },
+      "variant_key": {
+        "page": 1,
+        "printed": "1",
+        "locator": "ZL-RTB20-1, front view and pin table"
+      },
+      "scope": "Numbered P1 and P2 points, including four shared circuits",
+      "complete": true,
+      "terminals": [
+        {
+          "connector": "P1",
+          "pin": "1",
+          "role": "connector_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 1,13 / P2 A1,A2"
+          },
+          "function_group": "feed-1"
+        },
+        {
+          "connector": "P1",
+          "pin": "13",
+          "role": "connector_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 1,13 / P2 A1,A2"
+          },
+          "function_group": "feed-1"
+        },
+        {
+          "connector": "P2",
+          "pin": "A1",
+          "role": "screw_terminal_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 1,13 / P2 A1,A2"
+          },
+          "function_group": "feed-1"
+        },
+        {
+          "connector": "P2",
+          "pin": "A2",
+          "role": "screw_terminal_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 1,13 / P2 A1,A2"
+          },
+          "function_group": "feed-1"
+        },
+        {
+          "connector": "P1",
+          "pin": "2",
+          "role": "connector_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 2,14 / P2 A3,A4"
+          },
+          "function_group": "feed-2"
+        },
+        {
+          "connector": "P1",
+          "pin": "14",
+          "role": "connector_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 2,14 / P2 A3,A4"
+          },
+          "function_group": "feed-2"
+        },
+        {
+          "connector": "P2",
+          "pin": "A3",
+          "role": "screw_terminal_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 2,14 / P2 A3,A4"
+          },
+          "function_group": "feed-2"
+        },
+        {
+          "connector": "P2",
+          "pin": "A4",
+          "role": "screw_terminal_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 2,14 / P2 A3,A4"
+          },
+          "function_group": "feed-2"
+        },
+        {
+          "connector": "P1",
+          "pin": "7",
+          "role": "connector_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 7,19 / P2 A5,A6"
+          },
+          "function_group": "feed-3"
+        },
+        {
+          "connector": "P1",
+          "pin": "19",
+          "role": "connector_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 7,19 / P2 A5,A6"
+          },
+          "function_group": "feed-3"
+        },
+        {
+          "connector": "P2",
+          "pin": "A5",
+          "role": "screw_terminal_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 7,19 / P2 A5,A6"
+          },
+          "function_group": "feed-3"
+        },
+        {
+          "connector": "P2",
+          "pin": "A6",
+          "role": "screw_terminal_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 7,19 / P2 A5,A6"
+          },
+          "function_group": "feed-3"
+        },
+        {
+          "connector": "P1",
+          "pin": "8",
+          "role": "connector_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 8,20 / P2 A7,A8"
+          },
+          "function_group": "feed-4"
+        },
+        {
+          "connector": "P1",
+          "pin": "20",
+          "role": "connector_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 8,20 / P2 A7,A8"
+          },
+          "function_group": "feed-4"
+        },
+        {
+          "connector": "P2",
+          "pin": "A7",
+          "role": "screw_terminal_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 8,20 / P2 A7,A8"
+          },
+          "function_group": "feed-4"
+        },
+        {
+          "connector": "P2",
+          "pin": "A8",
+          "role": "screw_terminal_shared_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 8,20 / P2 A7,A8"
+          },
+          "function_group": "feed-4"
+        },
+        {
+          "connector": "P1",
+          "pin": "15",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 15 / P2 B1"
+          },
+          "function_group": "feed-5"
+        },
+        {
+          "connector": "P2",
+          "pin": "B1",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 15 / P2 B1"
+          },
+          "function_group": "feed-5"
+        },
+        {
+          "connector": "P1",
+          "pin": "16",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 16 / P2 B2"
+          },
+          "function_group": "feed-6"
+        },
+        {
+          "connector": "P2",
+          "pin": "B2",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 16 / P2 B2"
+          },
+          "function_group": "feed-6"
+        },
+        {
+          "connector": "P1",
+          "pin": "17",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 17 / P2 B3"
+          },
+          "function_group": "feed-7"
+        },
+        {
+          "connector": "P2",
+          "pin": "B3",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 17 / P2 B3"
+          },
+          "function_group": "feed-7"
+        },
+        {
+          "connector": "P1",
+          "pin": "18",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 18 / P2 B4"
+          },
+          "function_group": "feed-8"
+        },
+        {
+          "connector": "P2",
+          "pin": "B4",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 18 / P2 B4"
+          },
+          "function_group": "feed-8"
+        },
+        {
+          "connector": "P1",
+          "pin": "21",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 21 / P2 B5"
+          },
+          "function_group": "feed-9"
+        },
+        {
+          "connector": "P2",
+          "pin": "B5",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 21 / P2 B5"
+          },
+          "function_group": "feed-9"
+        },
+        {
+          "connector": "P1",
+          "pin": "22",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 22 / P2 B6"
+          },
+          "function_group": "feed-10"
+        },
+        {
+          "connector": "P2",
+          "pin": "B6",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 22 / P2 B6"
+          },
+          "function_group": "feed-10"
+        },
+        {
+          "connector": "P1",
+          "pin": "23",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 23 / P2 B7"
+          },
+          "function_group": "feed-11"
+        },
+        {
+          "connector": "P2",
+          "pin": "B7",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 23 / P2 B7"
+          },
+          "function_group": "feed-11"
+        },
+        {
+          "connector": "P1",
+          "pin": "24",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 24 / P2 B8"
+          },
+          "function_group": "feed-12"
+        },
+        {
+          "connector": "P2",
+          "pin": "B8",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 24 / P2 B8"
+          },
+          "function_group": "feed-12"
+        },
+        {
+          "connector": "P1",
+          "pin": "3",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 3 / P2 C1"
+          },
+          "function_group": "feed-13"
+        },
+        {
+          "connector": "P2",
+          "pin": "C1",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 3 / P2 C1"
+          },
+          "function_group": "feed-13"
+        },
+        {
+          "connector": "P1",
+          "pin": "4",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 4 / P2 C2"
+          },
+          "function_group": "feed-14"
+        },
+        {
+          "connector": "P2",
+          "pin": "C2",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 4 / P2 C2"
+          },
+          "function_group": "feed-14"
+        },
+        {
+          "connector": "P1",
+          "pin": "5",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 5 / P2 C3"
+          },
+          "function_group": "feed-15"
+        },
+        {
+          "connector": "P2",
+          "pin": "C3",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 5 / P2 C3"
+          },
+          "function_group": "feed-15"
+        },
+        {
+          "connector": "P1",
+          "pin": "6",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 6 / P2 C4"
+          },
+          "function_group": "feed-16"
+        },
+        {
+          "connector": "P2",
+          "pin": "C4",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 6 / P2 C4"
+          },
+          "function_group": "feed-16"
+        },
+        {
+          "connector": "P1",
+          "pin": "9",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 9 / P2 C5"
+          },
+          "function_group": "feed-17"
+        },
+        {
+          "connector": "P2",
+          "pin": "C5",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 9 / P2 C5"
+          },
+          "function_group": "feed-17"
+        },
+        {
+          "connector": "P1",
+          "pin": "10",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 10 / P2 C6"
+          },
+          "function_group": "feed-18"
+        },
+        {
+          "connector": "P2",
+          "pin": "C6",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 10 / P2 C6"
+          },
+          "function_group": "feed-18"
+        },
+        {
+          "connector": "P1",
+          "pin": "11",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 11 / P2 C7"
+          },
+          "function_group": "feed-19"
+        },
+        {
+          "connector": "P2",
+          "pin": "C7",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 11 / P2 C7"
+          },
+          "function_group": "feed-19"
+        },
+        {
+          "connector": "P1",
+          "pin": "12",
+          "role": "connector_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 12 / P2 C8"
+          },
+          "function_group": "feed-20"
+        },
+        {
+          "connector": "P2",
+          "pin": "C8",
+          "role": "screw_terminal_feedthrough",
+          "evidence": {
+            "page": 1,
+            "printed": "1",
+            "locator": "Pinouts, P1 12 / P2 C8"
+          },
+          "function_group": "feed-20"
+        }
+      ],
+      "unknowns": [
+        "Site cable identities",
+        "Installed jumpers and potentials"
+      ]
+    },
+    {
+      "manufacturer": "AutomationDirect",
+      "order_code": "C0-00DR-D",
+      "family": "plc",
+      "variant": "CLICK Basic CPU · 24 V DC · 8 DC sink/source inputs · 6 Form A relay outputs",
+      "assembly": [],
+      "document": {
+        "url": "https://cdn.automationdirect.com/static/manuals/c0userm/ch2.pdf",
+        "title": "CLICK PLC Hardware User Manual · C0-USER-M · Chapter 2: Specifications",
+        "revision": "6th Edition, Rev. Q",
+        "sha256": "ea08d515b843ea55c96f128c15103000028c76e587b0ff8ad98b13ccfb15f0b5",
+        "pages": 152,
+        "rights": "reference_only",
+        "redistribution": "unknown"
+      },
+      "order": {
+        "page": 3,
+        "printed": "2–3",
+        "locator": "Basic PLCs table at bottom, C0-00DR-D row and external 24 V DC power column."
+      },
+      "variant_key": {
+        "page": 18,
+        "printed": "2–18",
+        "locator": "System Configuration Setup, CPU column for C0-00DR-D. Position 0 maps X001-X008 and Y001-Y006. See 2–40 and 2–41 for the matching I/O circuits."
+      },
+      "terminals": [
+        {
+          "connector": "built-in I/O",
+          "pin": "C1",
+          "role": "dc_input_common",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, C1 above X1-X4. Equivalent Input Circuit on 2–40, C1 COM."
+          },
+          "function_group": "C1"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "X1",
+          "role": "dc_input",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, X1 in C1 group. Input specifications at right. Address from 2–18, position 0, CPU column. 24 V DC sink/source input X001, common C1"
+          },
+          "address": "X001",
+          "common_pin": "C1",
+          "function_group": "C1"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "X2",
+          "role": "dc_input",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, X2 in C1 group. Input specifications at right. Address from 2–18, position 0, CPU column. 24 V DC sink/source input X002, common C1"
+          },
+          "address": "X002",
+          "common_pin": "C1",
+          "function_group": "C1"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "X3",
+          "role": "dc_input",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, X3 in C1 group. Input specifications at right. Address from 2–18, position 0, CPU column. 24 V DC sink/source input X003, common C1"
+          },
+          "address": "X003",
+          "common_pin": "C1",
+          "function_group": "C1"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "X4",
+          "role": "dc_input",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, X4 in C1 group. Input specifications at right. Address from 2–18, position 0, CPU column. 24 V DC sink/source input X004, common C1"
+          },
+          "address": "X004",
+          "common_pin": "C1",
+          "function_group": "C1"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "C2",
+          "role": "dc_input_common",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, C2 above X5-X8. Equivalent Input Circuit on 2–40, C2 COM."
+          },
+          "function_group": "C2"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "X5",
+          "role": "dc_input",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, X5 in C2 group. Input specifications at right. Address from 2–18, position 0, CPU column. 24 V DC sink/source input X005, common C2"
+          },
+          "address": "X005",
+          "common_pin": "C2",
+          "function_group": "C2"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "X6",
+          "role": "dc_input",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, X6 in C2 group. Input specifications at right. Address from 2–18, position 0, CPU column. 24 V DC sink/source input X006, common C2"
+          },
+          "address": "X006",
+          "common_pin": "C2",
+          "function_group": "C2"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "X7",
+          "role": "dc_input",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, X7 in C2 group. Input specifications at right. Address from 2–18, position 0, CPU column. 24 V DC sink/source input X007, common C2"
+          },
+          "address": "X007",
+          "common_pin": "C2",
+          "function_group": "C2"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "X8",
+          "role": "dc_input",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, X8 in C2 group. Input specifications at right. Address from 2–18, position 0, CPU column. 24 V DC sink/source input X008, common C2"
+          },
+          "address": "X008",
+          "common_pin": "C2",
+          "function_group": "C2"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "C3",
+          "role": "relay_output_common",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, C3 above Y1-Y4. Equivalent Output Circuit on 2–41, C3 COM."
+          },
+          "function_group": "C3"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "Y1",
+          "role": "relay_output",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, Y1 in C3 group. Output type and contacts on 2–41. Address from 2–18, position 0, CPU column. Form A relay output Y001, common C3"
+          },
+          "address": "Y001",
+          "common_pin": "C3",
+          "function_group": "C3"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "Y2",
+          "role": "relay_output",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, Y2 in C3 group. Output type and contacts on 2–41. Address from 2–18, position 0, CPU column. Form A relay output Y002, common C3"
+          },
+          "address": "Y002",
+          "common_pin": "C3",
+          "function_group": "C3"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "Y3",
+          "role": "relay_output",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, Y3 in C3 group. Output type and contacts on 2–41. Address from 2–18, position 0, CPU column. Form A relay output Y003, common C3"
+          },
+          "address": "Y003",
+          "common_pin": "C3",
+          "function_group": "C3"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "Y4",
+          "role": "relay_output",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, Y4 in C3 group. Output type and contacts on 2–41. Address from 2–18, position 0, CPU column. Form A relay output Y004, common C3"
+          },
+          "address": "Y004",
+          "common_pin": "C3",
+          "function_group": "C3"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "C4",
+          "role": "relay_output_common",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, C4 above Y5-Y6. Equivalent Output Circuit on 2–41, C4 COM."
+          },
+          "function_group": "C4"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "Y5",
+          "role": "relay_output",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, Y5 in C4 group. Output type and contacts on 2–41. Address from 2–18, position 0, CPU column. Form A relay output Y005, common C4"
+          },
+          "address": "Y005",
+          "common_pin": "C4",
+          "function_group": "C4"
+        },
+        {
+          "connector": "built-in I/O",
+          "pin": "Y6",
+          "role": "relay_output",
+          "evidence": {
+            "page": 40,
+            "printed": "2–40",
+            "locator": "C0-00DR-D wiring diagram, Y6 in C4 group. Output type and contacts on 2–41. Address from 2–18, position 0, CPU column. Form A relay output Y006, common C4"
+          },
+          "address": "Y006",
+          "common_pin": "C4",
+          "function_group": "C4"
+        }
+      ],
+      "scope": "CPU built-in digital I/O only. Front terminal markings X1-X8 and Y1-Y6 are distinct from the position 0 software addresses X001-X008 and Y001-Y006. Four group commons C1-C4. The 24 V DC supply requirement is documented on 2–3.",
+      "complete": false,
+      "unknowns": [
+        "CPU supply connector pin assignments and grounding",
+        "Serial ports and expansion connector pinouts",
+        "Unlabelled positions on the front block",
+        "Installed hardware revision and field wiring",
+        "Application-specific I/O assignments, loads and protection"
+      ]
+    },
+    {
+      "manufacturer": "AutomationDirect",
+      "order_code": "GS21-10P5",
+      "family": "drive",
+      "variant": "DURApulse GS20 AC variable frequency drive · 120 V input class · frame A3",
+      "assembly": [],
+      "document": {
+        "url": "https://cdn.automationdirect.com/static/manuals/gs20m/ch2.pdf",
+        "title": "DURApulse GS20 & GS20X Drive User Manual · Chapter 2 · Installation and Wiring",
+        "revision": "1st Edition, Rev. F",
+        "sha256": "714113d32e296b2ec077b99d4e876ad9e76b93d6807923a9c4b379bbb3163a4a",
+        "pages": 38,
+        "rights": "reference_only",
+        "redistribution": "unknown"
+      },
+      "order": {
+        "page": 24,
+        "printed": "2-24",
+        "locator": "GS20 main circuit wiring table, frame A, second AC Drive Model entry GS21-10P5."
+      },
+      "variant_key": {
+        "page": 6,
+        "printed": "2-6",
+        "locator": "Upper GS20 frame table, 120 V column, second row. GS21-10P5 maps to frame A3."
+      },
+      "terminals": [
+        {
+          "connector": "main",
+          "pin": "U/T1",
+          "role": "motor_output_U",
+          "evidence": {
+            "page": 24,
+            "printed": "2-24",
+            "locator": "Upper terminal table, third data row, U/T1 in the motor output group. GS20 frame A diagram on p. 2-28, upper row, fourth screw from left. Motor connection on p. 2-38, top right."
+          }
+        },
+        {
+          "connector": "main",
+          "pin": "V/T2",
+          "role": "motor_output_V",
+          "evidence": {
+            "page": 24,
+            "printed": "2-24",
+            "locator": "Upper terminal table, third data row, V/T2 in the motor output group. GS20 frame A diagram on p. 2-28, upper row, fifth screw from left. Motor connection on p. 2-38, top right."
+          }
+        },
+        {
+          "connector": "main",
+          "pin": "W/T3",
+          "role": "motor_output_W",
+          "evidence": {
+            "page": 24,
+            "printed": "2-24",
+            "locator": "Upper terminal table, third data row, W/T3 in the motor output group. GS20 frame A diagram on p. 2-28, upper row, sixth screw from left. Motor connection on p. 2-38, top right."
+          }
+        }
+      ],
+      "unknowns": [
+        "Input, grounding and braking terminals outside this group",
+        "Control, communications, I/O and safety pin assignments",
+        "Connected motor, cables, protection and field wiring",
+        "Installed hardware revision and measured cabinet coordinates"
+      ],
+      "scope": "GS21-10P5 drive side only. Three main circuit motor outputs. Each slash label identifies a single terminal. The 120 V exception on p. 2-28 excludes the DC- and DC+/+1 terminals shown in the generic diagram.",
+      "complete": false
+    },
+    {
+      "manufacturer": "AutomationDirect",
+      "order_code": "SV2A-2040",
+      "family": "servo",
+      "variant": "SureServo2 AC servo drive · 400 W · input class 2",
+      "assembly": [],
+      "document": {
+        "url": "https://cdn.automationdirect.com/static/manuals/sureservo2manual/ch1.pdf",
+        "title": "SureServo2 User Manual · Chapter 1 · Product Overview",
+        "revision": "2nd Ed. Rev C · 03/17/2026",
+        "sha256": "d3f74d50856c9578810c4c9298f5f1225c33c1c4a8dd30b72bc6681d97841fc4",
+        "pages": 6,
+        "rights": "reference_only",
+        "redistribution": "unknown"
+      },
+      "order": {
+        "page": 5,
+        "printed": "1-5",
+        "locator": "Section 1.3, Low Inertia table, first Servo Drive Model Number cell SV2A-2040 spanning the 100, 200 and 400 W motor rows."
+      },
+      "variant_key": {
+        "page": 4,
+        "printed": "1-4",
+        "locator": "Section 1.2.2, SV2 A - 2 04 0 diagram. A denotes drive, 2 is the input class and 04 is 400 W. The drive nameplate on p. 1-3 shows SV2A-2040."
+      },
+      "terminals": [
+        {
+          "connector": "UVW",
+          "pin": "U",
+          "role": "motor_output_U",
+          "evidence": {
+            "page": 6,
+            "printed": "1-6",
+            "locator": "Section 1.4, B Bottom View, callout (14), lower contact U as drawn. Table row (14) identifies motor power output. Section 1.1 on p. 1-3 lists the three contacts."
+          }
+        },
+        {
+          "connector": "UVW",
+          "pin": "V",
+          "role": "motor_output_V",
+          "evidence": {
+            "page": 6,
+            "printed": "1-6",
+            "locator": "Section 1.4, B Bottom View, callout (14), middle contact V as drawn. Table row (14) identifies motor power output. Section 1.1 on p. 1-3 lists the three contacts."
+          }
+        },
+        {
+          "connector": "UVW",
+          "pin": "W",
+          "role": "motor_output_W",
+          "evidence": {
+            "page": 6,
+            "printed": "1-6",
+            "locator": "Section 1.4, B Bottom View, callout (14), upper contact W as drawn. Table row (14) identifies motor power output. Section 1.1 on p. 1-3 lists the three contacts."
+          }
+        }
+      ],
+      "unknowns": [
+        "Supply, grounding, braking and control terminals outside this group",
+        "Encoder, communications, I/O and safety pin assignments",
+        "Selected motor, cables, protection and field wiring",
+        "Installed hardware revision and measured cabinet coordinates"
+      ],
+      "scope": "SV2A-2040 drive side only. Three phase contacts of the motor power quick connector. Grounding and feedback are separate.",
+      "complete": false
+    },
+    {
+      "manufacturer": "Festo",
+      "order_code": "8042543",
+      "family": "valve",
+      "variant": "VUVG-LK10-M52-AT-M5-1R8L-S, VUVG-LK10 M5, 5/2-way single solenoid, pneumatic spring return, 24 V DC, R8 E-box, M8 3-pin",
+      "assembly": [],
+      "document": {
+        "url": "https://ftp.festo.com/Public/PNEUMATIC/SOFTWARE_SERVICE/Documentation/2024/EN/VUVG-G_EN.PDF",
+        "title": "Solenoid valves VUVG",
+        "revision": "2024/01",
+        "sha256": "101f0c25f87f9b480db27f50b0832fafae04486b3808d5bd9ccca2f837d254df",
+        "pages": 118,
+        "rights": "reference_only",
+        "redistribution": "unknown"
+      },
+      "order": {
+        "page": 33,
+        "printed": "33",
+        "locator": "Ordering data, top table, in-line valve M5 with E-box R8, single-solenoid row, part no. 8042543 and adjacent full type code."
+      },
+      "variant_key": {
+        "page": 22,
+        "printed": "22",
+        "locator": "Type codes, left column 005 M52 (single solenoid) and 006 A (pneumatic spring), right column 011 option 1 (24 V DC) and 012 R8 (M8 3-pin)."
+      },
+      "terminals": [
+        {
+          "connector": "M8",
+          "pin": "3",
+          "role": "coil",
+          "evidence": {
+            "page": 31,
+            "printed": "31",
+            "locator": "VUVG-LK10 M5, Pin allocation for E-box, Round plug M8 3-pin, row 3 (+ or -). Coil supply across pins 3 and 4, either polarity. See Electrical data and protective circuit on this page."
+          }
+        },
+        {
+          "connector": "M8",
+          "pin": "4",
+          "role": "coil",
+          "evidence": {
+            "page": 31,
+            "printed": "31",
+            "locator": "VUVG-LK10 M5, Pin allocation for E-box, Round plug M8 3-pin, row 4 (+ or -). Coil supply across pins 4 and 3, either polarity. See Electrical data and protective circuit on this page."
+          }
+        }
+      ],
+      "unknowns": [
+        "Mating cable order code and conductor colours",
+        "Site-specific assignment of supply polarity to pins 3 and 4",
+        "Installed hardware revision and commissioned wiring"
+      ],
+      "scope": "Single solenoid supply at the R8 E-box only. The M8 pin table on page 31 marks pin 1 unused. Only pins 3 and 4 are active. Pneumatic connections are excluded.",
+      "complete": false
+    }
+  ]
+}

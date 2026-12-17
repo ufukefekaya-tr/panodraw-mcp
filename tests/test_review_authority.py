@@ -152,11 +152,13 @@ def vote(active, issuer, pending, build, role, **changes):
     )
     folder.mkdir(parents=True, exist_ok=True)
     opened = []
+    pdf = (
+        service.workspace.build_path(p["id"], challenge["build_id"])
+        / "TECHNICAL/drawing.pdf"
+    ).read_bytes()
     for i in range(1, challenge["sheets"] + 1):
         png = folder / f"sheet-{i:04}.png"
-        # Mock signed viewer output for protocol tests. Rendering is the launcher's job.
-        image = Image.new("L", (1654, 1169), 255)
-        ImageDraw.Draw(image).line((100, 200 + i, 1300, 200 + i), fill=0, width=5)
+        image = auth.render_review_page(pdf, i, 100)
         image.save(png)
         opened.append(
             dict(
@@ -282,6 +284,115 @@ def test_different_role_same_invocation_or_receipt_fails(small, issuer):
     assert call()["state_sha256"] == first["state_sha256"]
 
 
+def test_rejections_require_root_cause_then_escalate(small):
+    service, cli, p = small
+    call, candidate, state, package = submit_demo(small)
+    pid = p["id"]
+    for attempt in range(1, 6):
+        evidence = dict(
+            profile="TECHNICAL",
+            page=1,
+            pdf_sha256=package["artifacts"]["TECHNICAL/drawing.pdf"],
+            dxf_sha256=package["artifacts"]["TECHNICAL/sheet-0001.dxf"],
+        )
+        objection = dict(
+            id="finding-" + str(attempt),
+            severity="major",
+            description="Unresolved identification",
+            acceptance="Resolve device ID",
+            geometry_required=False,
+            evidence=evidence,
+        )
+        rejection = dict(
+            reviewer="inspector",
+            verdict="RED",
+            manifest_sha256=candidate["manifest_sha256"],
+            opened=[evidence],
+            findings=[objection],
+        )
+        state = decide(call, state, rejection)
+        assert (
+            state["rejection_count"] == attempt
+            and len(state["open_findings"]) == attempt
+        )
+        assert state == call()
+
+        def submit(candidate, state=state):
+            return call(
+                operation="submit",
+                candidate=candidate,
+                expected_state_sha256=state["state_sha256"],
+            )
+
+        if attempt == 5:
+            assert state["status"] == "OWNER_DECISION_REQUIRED"
+            with pytest.raises(ValueError, match="REVIEW_OWNER_ESCALATION_REQUIRED"):
+                submit(candidate)
+            with pytest.raises(ValueError, match="REVIEW_GOAL_IS_STILL_OPEN"):
+                call(
+                    operation="start",
+                    goal={"id": "new", "objective": "Another goal"},
+                    expected_state_sha256=state["state_sha256"],
+                )
+            assert call() == state
+            break
+        project, sha = service.workspace.read(pid)
+        revised = cli(
+            "design",
+            project_id=pid,
+            expected_sha256=sha,
+            commands=[
+                dict(
+                    op="upsert",
+                    table="devices",
+                    record={
+                        **project.devices[0].model_dump(mode="json"),
+                        "tag": f"B{attempt}",
+                    },
+                )
+            ],
+        )
+        build_id = f"attempt-{attempt + 1}"
+        package = cli(
+            "drawing",
+            project_id=pid,
+            operation="build",
+            expected_sha256=revised["model_sha256"],
+            build_id=build_id,
+        )
+        candidate = dict(
+            designer="draft team",
+            build_id=build_id,
+            manifest_sha256=cli("verify", project_id=pid, build_id=build_id)[
+                "manifest_sha256"
+            ],
+        )
+        if attempt >= 3:
+            assert state["status"] == "ARCHITECTURE_REVIEW_REQUIRED"
+            with pytest.raises(ValueError, match="REVIEW_ARCHITECTURE_REQUIRED"):
+                submit(candidate)
+            report = dict(
+                previous_manifest_sha256=state["manifest_sha256"],
+                finding_ids=list(state["open_findings"]),
+                root_cause="Device label selected from a stale mapping",
+                design_change="Resolve display tag by stable ID",
+                verification="Check the label at both endpoints",
+            )
+            for mismatch in (
+                dict(previous_manifest_sha256="0" * 64),
+                dict(finding_ids=["finding-1"]),
+            ):
+                with pytest.raises(
+                    ValueError, match="REVIEW_ARCHITECTURE_SCOPE_MISMATCH"
+                ):
+                    submit(dict(candidate, architecture={**report, **mismatch}))
+            candidate["architecture"] = report
+        else:
+            assert state["status"] == "REQUIRES_REVISION"
+        state = submit(candidate)
+        assert state["status"] == "PENDING"
+
+
 def test_signed_votes_cannot_override_failed_validate_all(active, issuer):
     call, _, pending, build = submit_demo(active)
     assert pending["validate_all"]["status"] == "FAIL"
@@ -289,6 +400,28 @@ def test_signed_votes_cannot_override_failed_validate_all(active, issuer):
     a, _ = vote(active, issuer, pending, build, "electrical")
     with pytest.raises(ValueError, match="REVIEW_MANDATORY_CHECKS_FAILED"):
         decide(call, pending, a)
+
+
+@pytest.mark.parametrize("tamper", ["unrelated", "pixel", "transparency"])
+def test_valid_signature_cannot_substitute_a_different_picture(small, issuer, tamper):
+    call, _, pending, build = submit_demo(small)
+    data, png = vote(small, issuer, pending, build, "visual")
+    with Image.open(png) as original:
+        img = original.copy()
+    if tamper == "unrelated":
+        img = Image.new("L", img.size, 255)
+        ImageDraw.Draw(img).line((100, 200, 1200, 200), fill=0, width=5)
+    elif tamper == "transparency":
+        img.info["transparency"] = 0
+    else:
+        img.putpixel((25, 30), 255 - img.getpixel((25, 30)))
+    img.save(png)
+    data["opened"][0]["png_sha256"] = digest(png.read_bytes())
+    with pytest.raises(
+        ValueError, match="REVIEW_PNG_CONTENT_MISMATCH|REVIEW_PNG_FORMAT_INVALID"
+    ):
+        decide(call, pending, seal(issuer, data))
+    assert call()["state_sha256"] == pending["state_sha256"]
 
 
 def test_no_duplicate_decoded_page_within_an_invocation(active, issuer):

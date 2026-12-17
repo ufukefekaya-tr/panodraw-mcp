@@ -8,6 +8,9 @@ The product source is original to this repository. External ECAD projects were e
 | MCP Python SDK | Local stdio transport |
 | ezdxf | DXF writing and readback |
 | pypdf | PDF structure readback |
+| [pypdfium2](https://pypi.org/project/pypdfium2/) | Independent PDF page rendering for attested review. The separately installed wheel includes PDFium and dependency notices. Retain these notices when redistributing that binary. |
+| Pillow | Review PNG decoding and pixel comparison |
+| cryptography | Verification of external review signatures |
 | ReportLab | Vector PDF output |
 | filelock | Workspace transaction lock |
 | packaging | SPDX license expression validation |

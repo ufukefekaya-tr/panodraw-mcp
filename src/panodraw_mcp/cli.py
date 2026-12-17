@@ -17,18 +17,18 @@ from .service import Panodraw
 from .store import Workspace
 
 TOOLS = {
-    "project": "Create, list and inspect projects, or inspect the canonical JSON schema.",
-    "requirements": "Read recorded decisions and open technical inputs.",
-    "catalog": "Search the installed functional templates.",
+    "project": "Create, list and inspect projects or schema. Use evidence to check local document bytes, imported pins, migration gaps, terminal_conflicts and proposed interfaces.",
+    "requirements": "Read decisions and unresolved questions or preview a structured intent without changing the model.",
+    "catalog": "Search templates, symbols and part editions. Use part with exact manufacturer, order_code, revision and document_sha256 for a read-only terminal lookup. Add replacement with target and explicit links for a role comparison. This never approves a substitution.",
     "design": "Apply source-bound commands in one revision-checked transaction.",
-    "connectivity": "Read actual model connections or trace a path.",
+    "connectivity": "Trace physical, functional or conducting paths with an explicit operated set. Test a declared holding circuit in holding mode.",
     "calculate": "Estimate motor input current from explicit parameters.",
     "numbering": "Assign identifiers to conductors and selected equipment.",
     "validate": "Run scoped model checks without writing any files.",
-    "drawing": "Plan TECHNICAL sheets or build a TECHNICAL-only review package in a new directory.",
-    "reports": "Read a paginated schedule from the current model.",
-    "revision": "Read revision history, compare or restore as a new revision.",
-    "review": "Track a draft goal, two attested independent reviews, RED findings and retests.",
+    "drawing": "Plan or build TECHNICAL sheets. Open project_pdf for the linked drawings, terminal plan and schedules. See terminal_plan for strip counts and open sides.",
+    "reports": "Read a paginated schedule. Supply older_sha256 for changed rows with before and after values.",
+    "revision": "Read history, compare model and report changes against older_sha256, or restore as a new revision.",
+    "review": "Track two attested reviews, RED findings and retests. Provide candidate.architecture after three rejections. Stop at five.",
     "verify": "Read the archived PDF and DXF and verify them against the revision.",
 }
 

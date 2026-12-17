@@ -6,7 +6,14 @@ from collections import Counter
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    StringConstraints,
+    model_validator,
+)
 
 Key = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")]
 Text = Annotated[
@@ -50,6 +57,7 @@ class Device(Record):
     tag: Text
     kind: Literal[
         "supply",
+        "dc_supply",
         "protection",
         "contactor",
         "relay",
@@ -59,6 +67,7 @@ class Device(Record):
         "sensor",
         "switch",
         "load",
+        "heater",
         "terminal",
         "network",
         "boundary",
@@ -159,6 +168,7 @@ class Core(Record):
     cable: Key
     label: Text
     source: Key
+    spare: bool = False
 
 
 class NetworkSegment(Record):
@@ -191,7 +201,13 @@ class Channel(Record):
     source: Key
     terminal: Key | None = None
     address: Text | None = None
-    address_source: Key | None = None
+    address_source: Key | None = Field(
+        default=None,
+        description=(
+            "An address requires a user_decision or manufacturer source ID in v2. "
+            "Omit both address and address_source if there is no such evidence."
+        ),
+    )
     spare: bool = False
 
 
@@ -253,7 +269,7 @@ class RelayCircuit(Record):
     common: Key | None = None
     feed: Key
     outlet: Key
-    load_kind: Literal["solenoid", "lamp"] | None = None
+    load_kind: Literal["solenoid", "solenoid_valve", "lamp"] | None = None
     load_ports: Annotated[list[Key], Field(min_length=2, max_length=2)] | None = None
     return_terminal: Key | None = None
     return_source: Key | None = None
@@ -368,7 +384,18 @@ class DrawingInfo(Record):
 
 
 class Profile(Record):
-    paper: Literal["A3", "A4"] = "A3"
+    paper: Literal["A0", "A1", "A2", "A3", "A4"] = "A3"
+
+    @property
+    def paper_mm(self) -> tuple[int, int]:
+        return {
+            "A0": (1189, 841),
+            "A1": (841, 594),
+            "A2": (594, 420),
+            "A3": (420, 297),
+            "A4": (297, 210),
+        }[self.paper]
+
     language: Literal["en", "tr"] = "en"
     columns: Annotated[int, Field(ge=2, le=12)] = 8
     column_origin: Literal[0, 1] = 1
@@ -377,6 +404,13 @@ class Profile(Record):
 
 
 class Project(Record):
+    # Derived only from an authenticated migration archive. Not a user field.
+    _proposed_wires: frozenset[str] = PrivateAttr(default=frozenset())
+
+    @property
+    def proposed_wires(self) -> frozenset[str]:
+        return self._proposed_wires
+
     schema_version: Literal["panodraw.project/v1"] = "panodraw.project/v1"
     id: Key
     title: Text
@@ -460,6 +494,8 @@ def validate_graph(p: Project) -> None:
     unique(((t.strip, t.position.casefold()) for t in p.terminals), "terminal position")
     unique(((c.cable, c.label.casefold()) for c in p.cores), "core label")
     unique((c.tag.casefold() for c in p.cables), "cable tag")
+    for core in p.cores:
+        required(tables["cables"], core.cable, f"{core.id}.cable")
     unique((w.number for w in p.wires if w.number is not None), "wire number")
     unique((w.core for w in p.wires if w.core is not None), "assigned core")
     unique((c.port for c in p.channels), "channel port")
@@ -507,6 +543,8 @@ def validate_graph(p: Project) -> None:
             != wire.cable
         ):
             raise ValueError(f"CORE_CABLE_MISMATCH {wire.id}")
+        if wire.core and tables["cores"][wire.core].spare:
+            raise ValueError(f"SPARE_CORE_ASSIGNED {wire.id}")
         for endpoint in (wire.a, wire.b):
             port = required(tables["ports"], endpoint, f"{wire.id}.port")
             prior = port_net.setdefault(endpoint, wire.net)
@@ -527,6 +565,9 @@ def validate_graph(p: Project) -> None:
             "normally_closed": {"switch", "contactor", "relay"},
             "coil": {"contactor", "relay", "load"},
         }
+        if p.schema_version == "panodraw.project/v2":
+            allowed["normally_open"].add("protection")
+            allowed["normally_closed"].add("protection")
         if a.device != b.device or owner.kind not in allowed[path.kind]:
             raise ValueError(f"INVALID_DEVICE_PATH {path.id}")
         if a.id in port_net and port_net[a.id] == port_net.get(b.id):

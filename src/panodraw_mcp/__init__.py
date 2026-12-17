@@ -1,3 +1,8 @@
 """Local electrical schematic authoring and review."""
 
-__version__ = "0.1.0a1"
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    __version__ = version("panodraw-mcp")
+except PackageNotFoundError:
+    __version__ = "uninstalled"

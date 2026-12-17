@@ -14,13 +14,17 @@ from itertools import combinations
 from pathlib import Path
 
 import ezdxf
+from ezdxf.sections.classes import REQ_R2004, REQUIRED_CLASSES
 from pypdf import PdfReader
 from pypdf.generic import ContentStream
 from reportlab.pdfgen.canvas import Canvas
 
+from .document import has_sheet_caption, printed_family, sheet_info
 from .integrity import require_integrity
 from .model import Project, index
+from .plot_audit import audit_plots
 from .project_codec import decode_project
+from .report_links import TRACE_COLUMNS, join_traces
 from .scene import (
     Page,
     layout_strokes,
@@ -29,6 +33,7 @@ from .scene import (
     snapshot,
     stroke_hits_box,
 )
+from .schedules import connection_fields, destinations, project_pages, schedules, tags
 from .store import Workspace, digest, file_digest, json_bytes
 from .symbol_output import draw_shapes, inspect_shapes, visible, write_shapes
 from .typography import (
@@ -42,29 +47,15 @@ from .typography import (
 )
 
 MM = 72 / 25.4
+JUNCTION_RADIUS = 0.7
 
 
 def engine_binding() -> dict:
     package = Path(__file__).parent
-    files = (
-        "automation.py",
-        "controls.py",
-        "diagrams.py",
-        "document.py",
-        "engineering.py",
-        "iec.py",
-        "integrity.py",
-        "model.py",
-        "project_codec.py",
-        "migration.py",
-        "reconciliation.py",
-        "output.py",
-        "scene.py",
-        "symbol_output.py",
-        "symbols.py",
-        "technical-symbols.json",
-        "typography.py",
-    )
+    # Bind every shipped module, including checks, service and entry points.
+    files = [file.name for file in sorted(package.glob("*.py"))] + [
+        "technical-symbols.json"
+    ]
     return {
         "panodraw_version": version("panodraw-mcp"),
         "source_sha256": digest(
@@ -76,7 +67,8 @@ def engine_binding() -> dict:
             )
         ),
         "renderer_versions": {
-            name: version(name) for name in ("ezdxf", "reportlab", "pypdf")
+            name: version(name)
+            for name in ("ezdxf", "reportlab", "pypdf", "pypdfium2", "pillow")
         },
         "font_sha256": {font: file_digest(path) for font, path in FONT_FILES.items()},
     }
@@ -104,8 +96,10 @@ def coord(value):
     return round(float(value), 5)
 
 
-def pen(kind: str) -> int:
+def pen(kind: str, cabled: bool = False) -> int:
     """Hundredths of a millimetre, shared by the PDF and DXF plot styles."""
+    if kind == "wire" and cabled:
+        return 140
     return {"frame": 18, "wire": 25, "link": 25, "terminal": 35, "symbol": 35}[kind]
 
 
@@ -124,7 +118,7 @@ def make_pdf(path: Path | BytesIO, pages: list[Page]):
         pdf.bookmarkPage(f"sheet-{page.ordinal}")
         pdf.addOutlineEntry(f"{page.ordinal}. {page.title}", f"sheet-{page.ordinal}")
         for stroke in page.strokes:
-            pdf.setLineWidth(pen(stroke.kind) / 100 * MM)
+            pdf.setLineWidth(pen(stroke.kind, stroke.cabled) / 100 * MM)
             if stroke.kind == "link":
                 pdf.setDash([2.0 * MM, 1.0 * MM])
             pdf.line(*(v * MM for xy in (stroke.a, stroke.b) for v in xy))
@@ -134,23 +128,36 @@ def make_pdf(path: Path | BytesIO, pages: list[Page]):
         pdf.setLineWidth(0.25 * MM)
         for x, y in page.marks:
             pdf.circle(x * MM, y * MM, 0.75 * MM, stroke=1)
+        for x, y in page.junctions:
+            pdf.circle(x * MM, y * MM, JUNCTION_RADIUS * MM, stroke=0, fill=1)
         for label in page.labels:
             measured = measure(label.text, label.size, label.width, page.font)
             font = text_face(label.text, page.font)
             pdf.setFont(font, label.size * MM * 1000 / ensure_font(font).capHeight)
-            pdf.drawString(label.x * MM, label.y * MM, label.text)
+            if label.rotation:
+                pdf.saveState()
+                pdf.translate(label.x * MM, label.y * MM)
+                pdf.rotate(label.rotation)
+                pdf.drawString(0, 0, label.text)
+                pdf.restoreState()
+            else:
+                pdf.drawString(label.x * MM, label.y * MM, label.text)
             if label.target_page is not None:
                 x, y = label.target_xy
                 key = f"loc-{label.target_page}-{x:.5f}-{y:.5f}"
+                x0, y0, y1 = label.x, label.y - 0.5, label.y + label.size
+                if label.terminal_id and label.reference_xy:
+                    sx, sy = label.reference_xy
+                    x0, y0, y1 = sx - 1.0, min(sy - 1.25, y0), max(sy + 1.25, y1)
                 # Named destinations are defined from the known final page before PDF serialization.
                 pdf.linkRect(
                     "",
                     key,
                     (
-                        label.x * MM,
-                        (label.y - 0.5) * MM,
+                        x0 * MM,
+                        y0 * MM,
                         (label.x + measured) * MM,
-                        (label.y + label.size) * MM,
+                        y1 * MM,
                     ),
                     relative=0,
                     thickness=0,
@@ -169,6 +176,8 @@ def dxf_style(font: str) -> str:
 def make_dxf(path: Path, page: Page):
     doc = ezdxf.new("R2010", units=4)
     doc.ezdxf_metadata()["CREATED_BY_EZDXF"] = f"ezdxf {ezdxf.__version__} via Panodraw"
+    if any(s.cabled for s in page.strokes):
+        doc.header["$LWDISPLAY"] = 1
     doc.appids.new(APPID)
     for name in (*LAYERS.values(), "PD_LABELS"):
         doc.layers.new(name, dxfattribs={"color": 7})
@@ -185,7 +194,7 @@ def make_dxf(path: Path, page: Page):
             line.b,
             dxfattribs={
                 "layer": LAYERS[line.kind],
-                "lineweight": pen(line.kind),
+                "lineweight": pen(line.kind, line.cabled),
                 "linetype": "PD_CABLE_LINK" if line.kind == "link" else "CONTINUOUS",
             },
         )
@@ -198,6 +207,16 @@ def make_dxf(path: Path, page: Page):
         msp.add_circle(
             (x, y), 0.75, dxfattribs={"layer": LAYERS["symbol"], "lineweight": 25}
         )
+    for x, y in page.junctions:
+        # Two semicircles with a width equal to their diameter form a solid disc
+        # even with CAD lineweight display disabled.
+        r = JUNCTION_RADIUS / 2
+        msp.add_lwpolyline(
+            [(x - r, y, 1), (x + r, y, 1)],
+            format="xyb",
+            close=True,
+            dxfattribs={"layer": LAYERS["symbol"], "const_width": JUNCTION_RADIUS},
+        )
     for label in page.labels:
         msp.add_text(
             label.text,
@@ -205,20 +224,28 @@ def make_dxf(path: Path, page: Page):
             dxfattribs={
                 "layer": "PD_LABELS",
                 "insert": (label.x, label.y),
+                "rotation": label.rotation,
                 "style": dxf_style(text_face(label.text, page.font)),
             },
         )
     previous_setting = ezdxf.options.write_fixed_meta_data_for_testing
     try:
         ezdxf.options.write_fixed_meta_data_for_testing = True
-        doc.saveas(path)
+        # Dynamic classes otherwise inherit the hash order of entity types.
+        # Preserve the mandatory class sequence and order the extensions.
+        doc.classes.add_required_classes(doc.dxfversion)
+        required = REQUIRED_CLASSES.get(doc.dxfversion, REQ_R2004)
+        classes = doc.classes.classes
+        for key in sorted((k for k in classes if k[0] not in required), reverse=True):
+            classes.move_to_end(key)
+        with path.open("w", encoding=doc.output_encoding, newline="\r\n") as stream:
+            doc.write(stream)
     finally:
         ezdxf.options.write_fixed_meta_data_for_testing = previous_setting
 
 
 def list_rows(p: Project) -> dict:
     ports = index(p, "ports")
-    devices = index(p, "devices")
     strips = index(p, "strips")
     wires = index(p, "wires")
     cables = index(p, "cables")
@@ -232,22 +259,42 @@ def list_rows(p: Project) -> dict:
         for ref, (strip, position, _) in terminal_tags.items()
     }
 
-    def tag(ref):
-        if ref in terminal_tags:
-            strip, position, direction = terminal_tags[ref]
-            return f"{strip.enclosure}/{strip.tag}:{position}:{direction}"
-        port = ports[ref]
-        d = devices[port.device]
-        return f"{d.enclosure}/{d.tag}:{port.physical_pin or port.label}"
-
+    tag = tags(p)
+    peers = destinations(p, tag)
+    devices = index(p, "devices")
+    assigned = {w.core: w.id for w in p.wires if w.core}
+    buses = (
+        p.imported.module_buses + p.declarations.module_buses
+        if hasattr(p, "declarations")
+        else []
+    )
     tables = {
+        "module_bus": [
+            dict(
+                id=f"{bus.id}/{i}",
+                bus=bus.id,
+                interface=bus.interface,
+                enclosure=devices[dev].enclosure,
+                position=i,
+                device=dev,
+                tag=devices[dev].tag,
+                source=bus.source,
+            )
+            for bus in sorted(buses, key=lambda b: b.id)
+            for i, dev in enumerate(bus.devices, 1)
+        ],
         "bom": [
             dict(d.model_dump(), tag=terminal_device_tags.get(d.id, d.tag), quantity=1)
             for d in p.devices
             if d.kind != "boundary"
         ],
         "wires": [
-            dict(w.model_dump(exclude={"medium"}), from_tag=tag(w.a), to_tag=tag(w.b))
+            dict(
+                w.model_dump(exclude={"medium"}),
+                from_tag=tag(w.a),
+                to_tag=tag(w.b),
+                **({"proposed": w.id in p.proposed_wires} if p.proposed_wires else {}),
+            )
             for w in p.wires
             if w.medium == "conductor"
         ],
@@ -270,7 +317,7 @@ def list_rows(p: Project) -> dict:
         "cores": [
             dict(
                 c.model_dump(),
-                wire=next((w.id for w in p.wires if w.core == c.id), None),
+                wire=assigned.get(c.id),
             )
             for c in p.cores
         ],
@@ -280,12 +327,27 @@ def list_rows(p: Project) -> dict:
                 strip_tag=strips[t.strip].tag,
                 inner_tag=tag(t.inner),
                 outer_tag=tag(t.outer),
+                **connection_fields(peers, t),
+                **(
+                    {
+                        f"{side}_proposed_ids": " | ".join(
+                            r["id"] for r in peers[port] if r["id"] in p.proposed_wires
+                        )
+                        for side, port in (("inner", t.inner), ("outer", t.outer))
+                    }
+                    if p.proposed_wires
+                    else {}
+                ),
             )
             for t in p.terminals
         ],
         "io": [dict(c.model_dump(), endpoint=tag(c.port)) for c in p.channels],
     }
-    return {k: sorted(v, key=lambda row: row["id"]) for k, v in tables.items()}
+    join_traces(p, tables, tag, peers)
+    return {
+        k: v if k == "module_bus" else sorted(v, key=lambda row: row["id"])
+        for k, v in tables.items()
+    }
 
 
 def csv_cell(x):
@@ -336,7 +398,17 @@ def write_lists(folder: Path, project: Project):
             "connections",
             "wire_ids",
         ),
-        "cores": ("id", "cable", "label", "source", "wire"),
+        "cores": ("id", "cable", "label", "source", "wire", "spare"),
+        "module_bus": (
+            "id",
+            "bus",
+            "interface",
+            "enclosure",
+            "position",
+            "device",
+            "tag",
+            "source",
+        ),
         "terminals": (
             "id",
             "strip",
@@ -347,6 +419,11 @@ def write_lists(folder: Path, project: Project):
             "strip_tag",
             "inner_tag",
             "outer_tag",
+            *(
+                f"{side}_{field}"
+                for side in ("inner", "outer")
+                for field in ("target", "number", "cable", "core", "potential", "id")
+            ),
         ),
         "io": (
             "id",
@@ -361,6 +438,11 @@ def write_lists(folder: Path, project: Project):
             "endpoint",
         ),
     }
+    for name, fields in TRACE_COLUMNS.items():
+        CSV_FIELDS[name] += fields
+    if project.proposed_wires:
+        CSV_FIELDS["wires"] += ("proposed",)
+        CSV_FIELDS["terminals"] += ("inner_proposed_ids", "outer_proposed_ids")
     folder.mkdir()
     for key, rows in tables.items():
         (folder / f"{key}.json").write_bytes(json_bytes(rows))
@@ -377,6 +459,7 @@ def segment(a, b):
 def inspect_dxf(path: Path, page: Page):
     doc = ezdxf.readfile(path)
     expected = Counter()
+    cable_ids = {s.identity for s in page.strokes if s.cabled}
     for s in page.strokes:
         if s.identity and s.kind != "symbol":
             expected[
@@ -385,11 +468,12 @@ def inspect_dxf(path: Path, page: Page):
     actual = Counter()
     labels = Counter()
     marks = Counter()
+    junctions = Counter()
     symbols = Counter()
     refs = []
     known = {
         **{layer: {"LINE"} for layer in LAYERS.values()},
-        LAYERS["symbol"]: {"LINE", "CIRCLE"},
+        LAYERS["symbol"]: {"LINE", "CIRCLE", "LWPOLYLINE"},
         "PD_LABELS": {"TEXT"},
     }
     for font, font_path in FONT_FILES.items():
@@ -404,7 +488,12 @@ def inspect_dxf(path: Path, page: Page):
             raise ValueError(f"DXF_UNEXPECTED_PLOTTED_ENTITY {path.name}")
         if e.dxftype() == "LINE" and e.dxf.layer in LAYERS.values():
             kind = next(k for k, v in LAYERS.items() if v == e.dxf.layer)
-            if e.dxf.lineweight != pen(kind):
+            tags = (
+                tuple(t.value for t in e.get_xdata(APPID) if t.code == 1000)
+                if e.has_xdata(APPID)
+                else ()
+            )
+            if e.dxf.lineweight != pen(kind, bool(tags) and tags[0] in cable_ids):
                 raise ValueError(f"DXF_PEN_MISMATCH {path.name}")
         if e.dxf.layer in (LAYERS["wire"], LAYERS["link"], LAYERS["terminal"]):
             if e.dxftype() != "LINE" or not plotted or not e.has_xdata(APPID):
@@ -414,7 +503,6 @@ def inspect_dxf(path: Path, page: Page):
             )
             if e.dxf.linetype != expected_type:
                 raise ValueError(f"DXF_LINK_STYLE_MISMATCH {path.name}")
-            tags = tuple(t.value for t in e.get_xdata(APPID) if t.code == 1000)
             a, b = tuple(e.dxf.start), tuple(e.dxf.end)
             actual[(e.dxf.layer, tags, segment(a, b))] += 1
         if (
@@ -422,11 +510,6 @@ def inspect_dxf(path: Path, page: Page):
             and e.dxf.layer in (LAYERS["symbol"], LAYERS["frame"])
             and plotted
         ):
-            tags = (
-                tuple(t.value for t in e.get_xdata(APPID) if t.code == 1000)
-                if e.has_xdata(APPID)
-                else ()
-            )
             symbols[
                 (e.dxf.layer, tags, segment(tuple(e.dxf.start), tuple(e.dxf.end)))
             ] += 1
@@ -437,9 +520,21 @@ def inspect_dxf(path: Path, page: Page):
                     coord(e.dxf.insert.x),
                     coord(e.dxf.insert.y),
                     coord(e.dxf.height),
+                    coord(e.dxf.rotation),
                     e.dxf.style,
                 )
             ] += 1
+        if e.dxftype() == "LWPOLYLINE":
+            if (
+                not plotted
+                or not e.closed
+                or e.dxf.const_width != JUNCTION_RADIUS
+                or e.dxf.elevation
+                or e.dxf.extrusion != (0, 0, 1)
+                or any(a or b or bulge != 1 for _, _, a, b, bulge in e)
+            ):
+                raise ValueError(f"DXF_JUNCTION_STYLE_MISMATCH {path.name}")
+            junctions[tuple((coord(x), coord(y)) for x, y in e.get_points("xy"))] += 1
         if e.dxftype() == "CIRCLE" and e.dxf.layer == LAYERS["symbol"] and plotted:
             if e.dxf.lineweight != 25:
                 raise ValueError(f"DXF_PORT_MARK_PEN_MISMATCH {path.name}")
@@ -465,11 +560,17 @@ def inspect_dxf(path: Path, page: Page):
             coord(x.x),
             coord(x.y),
             coord(x.size),
+            x.rotation,
             dxf_style(text_face(x.text, page.font)),
         )
         for x in page.labels
     ):
         raise ValueError(f"DXF_LABEL_MISMATCH {path.name}")
+    r = JUNCTION_RADIUS / 2
+    if junctions != Counter(
+        ((coord(x - r), coord(y)), (coord(x + r), coord(y))) for x, y in page.junctions
+    ):
+        raise ValueError(f"DXF_JUNCTION_MISMATCH {path.name}")
     if marks != Counter((coord(x), coord(y), 0.75) for x, y in page.marks):
         raise ValueError(f"DXF_PORT_MARK_MISMATCH {path.name}")
     return (
@@ -485,8 +586,15 @@ def inspect_pdf(path: Path, pages: list[Page]):
     if digest(expected_pdf.getvalue()) != file_digest(path):
         raise ValueError("PDF_RECOMPILED_BYTES_MISMATCH")
     pdf = PdfReader(path)
-    if len(pdf.pages) != len(pages) or len(pdf.outline) != len(pages):
+    outline = pdf.outline
+    if len(pdf.pages) != len(pages) or len(outline) != len(pages):
         raise ValueError("PDF_PAGE_COUNT_OR_OUTLINE_MISMATCH")
+    for number, (entry, page) in enumerate(zip(outline, pages, strict=True)):
+        if (
+            entry.title != f"{page.ordinal}. {page.title}"
+            or pdf.get_destination_page_number(entry) != number
+        ):
+            raise ValueError(f"PDF_SHEET_TITLE_MISMATCH {page.ordinal}")
     ids = {p.indirect_reference.idnum: idx for idx, p in enumerate(pdf.pages, 1)}
     links = 0
     for p, planned in zip(pdf.pages, pages, strict=True):
@@ -500,22 +608,25 @@ def inspect_pdf(path: Path, pages: list[Page]):
         ):
             raise ValueError("PDF_PAPER_SIZE_MISMATCH")
         ops = ContentStream(p.get_contents(), pdf).operations
-        strokes = Counter()
-        previous = None
-        for args, op in ops:
-            if op == b"m":
-                previous = tuple(float(v) / MM for v in args)
-            if op == b"l" and previous is not None:
-                pt = tuple(float(v) / MM for v in args)
-                strokes[tuple(round(x, 2) for x in (*previous, *pt))] += 1
-                previous = pt
+        # Canvas.line emits ordered m/l/S triples before the symbol paths.
+        # Compare real endpoints directly. Decimal rounding split matching points
+        # on opposite sides of a half-centimillimetre boundary.
+        strokes = (
+            tuple(float(v) / MM for v in (*ops[i - 1][0], *args))
+            for i, (args, op) in enumerate(ops)
+            if 0 < i < len(ops) - 1
+            and op == b"l"
+            and ops[i - 1][1] == b"m"
+            and ops[i + 1][1] == b"S"
+        )
         for s in planned.strokes:
-            key = tuple(round(x, 2) for x in (*s.a, *s.b))
-            if not strokes[key]:
+            observed = next(strokes, ())
+            if len(observed) != 4 or any(
+                abs(a - b) > 0.0005 for a, b in zip(observed, (*s.a, *s.b), strict=True)
+            ):
                 raise ValueError(
                     f"PDF_VISIBLE_STROKE_MISSING {planned.ordinal} {s.identity}"
                 )
-            strokes[key] -= 1
         got_text = Counter(
             " ".join(x.split()) for x in p.extract_text().splitlines() if x.strip()
         )
@@ -550,6 +661,10 @@ def build(workspace: Workspace, project_id: str, build_id: str, expected: str) -
         if sha != expected:
             raise ValueError("STALE_MODEL")
         require_integrity(p)
+        if getattr(p, "automation", None):
+            from .evidence import require_automation_evidence
+
+            require_automation_evidence(workspace, p)
         if not p.wires or check(p, "connectivity")["status"] == "FAIL":
             raise ValueError("DRAWING_REQUIRES_VALID_CONNECTED_NETS")
         target = workspace.build_path(project_id, build_id)
@@ -575,6 +690,13 @@ def build(workspace: Workspace, project_id: str, build_id: str, expected: str) -
                 for page in pages:
                     make_dxf(sub / f"sheet-{page.ordinal:04}.dxf", page)
             write_lists(folder / "lists", p)
+            reports = schedules(p, pages, list_rows(p))
+            make_pdf(folder / "project.pdf", project_pages(pages, reports))
+            for name, seq in reports.items():
+                make_pdf(folder / "lists" / f"{name}.pdf", seq)
+                if name == "terminal-plan":
+                    for pg in seq:
+                        make_dxf(folder / "lists" / f"{name}-{pg.ordinal:04d}.dxf", pg)
             font_dir = folder / "fonts"
             font_dir.mkdir()
             for path in (
@@ -642,6 +764,19 @@ def inspect_layout(pages: list[Page]):
     edges = set()
     for page in pages:
         check_contacts(page)
+        endpoints = {
+            (k, pt)
+            for line in page.strokes
+            if line.kind == "wire"
+            for k, pt in ((line.start, line.a), (line.end, line.b))
+        }
+        for shape in page.shapes:
+            if shape.symbol == "potential-rail" and shape.role == "supply":
+                drop = shape.xy(shape.parts[-1].b)
+                if (shape.identity, drop) not in endpoints:
+                    raise ValueError(
+                        f"RAIL_DROP_DISCONNECTED {page.ordinal} {shape.identity}"
+                    )
         boxes = []
         ink_strokes = list(layout_strokes(page)) if page.composed else []
         for symbol in page.shapes:
@@ -655,12 +790,7 @@ def inspect_layout(pages: list[Page]):
                 )
         for label in page.labels:
             width = measure(label.text, label.size, label.width, page.font)
-            box = (
-                label.x,
-                label.y - label.size * 0.32,
-                label.x + width,
-                label.y + label.size,
-            )
+            box = label.bounds(width)
             if (
                 label.size < 2.5
                 or box[0] < 9
@@ -680,7 +810,11 @@ def inspect_layout(pages: list[Page]):
                         f"PRINT_LABEL_OVERLAP {page.ordinal} {text} | {label.text}"
                     )
             if page.composed and label.x >= 17 and label.y >= 40:
-                ink = label.x, label.y - 0.5, label.x + width, label.y + label.size
+                ink = (
+                    box
+                    if label.rotation
+                    else (label.x, label.y - 0.5, label.x + width, label.y + label.size)
+                )
                 if any(stroke_hits_box(stroke, ink) for stroke in ink_strokes):
                     raise ValueError(
                         f"PRINT_LABEL_INTERSECTS_SCHEMATIC {page.ordinal} {label.text}"
@@ -762,6 +896,7 @@ def inspect_outputs(folder: Path, project: Project) -> dict:
                             vars(line) for line in page.strokes if line.kind != "frame"
                         ],
                         "ports": page.marks,
+                        "junctions": page.junctions,
                         "shapes": [shape_payload(shape) for shape in page.shapes],
                     }
                 )
@@ -780,11 +915,14 @@ def inspect_outputs(folder: Path, project: Project) -> dict:
                     str(project.revision),
                     project.issue_date.isoformat(),
                     f"{page.ordinal:02d}/{len(planned):02d}",
-                    page.family.upper(),
+                    printed_family(project, page),
                 ]
             )
             title = Counter(label.text for label in page.labels if label.y < 39)
-            if expected - title:
+            if expected - title or (
+                getattr(project, "coupling", None) is not None
+                and not has_sheet_caption(page)
+            ):
                 identity_errors.append(page.ordinal)
         results[view] = {
             "pages": len(planned),
@@ -795,8 +933,24 @@ def inspect_outputs(folder: Path, project: Project) -> dict:
             "network_links": links,
             "pdf_links": pdf_links,
             "identity_errors": identity_errors,
+            "sheets": [sheet_info(project, page) for page in planned],
             "scene_sha256": digest(json_bytes(snapshot(planned))),
         }
+    reports = schedules(project, planned, list_rows(project))
+    book = project_pages(planned, reports)
+    results["TECHNICAL"]["project_pdf"] = {
+        "path": "project.pdf",
+        "pages": len(book),
+        "links": inspect_pdf(folder / "project.pdf", book),
+        "terminal_pages": len(reports.get("terminal-plan", ())),
+        "schedule_pages": len(reports.get("schedules", ())),
+    }
+    for name, seq in reports.items():
+        inspect_layout(seq)
+        inspect_pdf(folder / "lists" / f"{name}.pdf", seq)
+        if name == "terminal-plan":
+            for pg in seq:
+                inspect_dxf(folder / "lists" / f"{name}-{pg.ordinal:04d}.dxf", pg)
     for name, expected in list_rows(project).items():
         actual = json.loads((folder / "lists" / f"{name}.json").read_bytes())
         if actual != expected:
@@ -811,6 +965,7 @@ def inspect_outputs(folder: Path, project: Project) -> dict:
         ]
         if csv_rows != csv_expected:
             raise ValueError(f"SCHEDULE_CSV_MISMATCH {name}")
+    results["TECHNICAL"]["plot_audit"] = audit_plots(folder, project)
     return results
 
 
@@ -849,6 +1004,9 @@ def verify(workspace: Workspace, project_id: str, build_id: str) -> dict:
     current, current_sha = workspace.read(project_id)
     if sha not in {d for _, d in workspace.history(current, current_sha)}:
         raise ValueError("BUILD_REVISION_NOT_IN_PROJECT_HISTORY")
+    # All revisions have the same audited migration origin. Reuse only its
+    # immutable proposal identities, never the current revision's endpoints.
+    project._proposed_wires = current.proposed_wires
     results = inspect_outputs(folder, project)
     if results != manifest.get("profiles"):
         raise ValueError("MANIFEST_READBACK_MISMATCH")

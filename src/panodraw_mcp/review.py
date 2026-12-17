@@ -45,10 +45,19 @@ class ReviewGoal(Record):
     coverage: Literal["all_sheets"] = "all_sheets"
 
 
+class ArchitectureReview(Record):
+    previous_manifest_sha256: Digest
+    finding_ids: list[Key] = Field(min_length=1)
+    root_cause: Text
+    design_change: Text
+    verification: Text
+
+
 class Candidate(Record):
     build_id: Key
     manifest_sha256: Digest
     designer: Text
+    architecture: ArchitectureReview | None = None
 
 
 class Decision(Record):
@@ -119,7 +128,7 @@ def _checked(workspace: Workspace, pid: str, candidate: Candidate):
     model, sha = workspace.read(pid)
     if verified["model_sha256"] != sha:
         raise ValueError("STALE_MODEL")
-    report = validation_report(model, sha, "all", verified)
+    report = validation_report(model, sha, "all", verified, workspace=workspace)
     rules = {x["code"]: x for x in report["rules"]}
     blockers = sorted(k for k, v in rules.items() if v["status"] == "FAIL")
     for code in ("NET_CONTINUITY", "DRAWING_READBACK", "DOCUMENT_IDENTIFICATION"):
@@ -147,7 +156,7 @@ def _checked(workspace: Workspace, pid: str, candidate: Candidate):
         sha256=_hash(report),
     )
     binding = dict(
-        **candidate.model_dump(mode="json"),
+        **candidate.model_dump(mode="json", exclude_none=True),
         project_id=pid,
         model_sha256=sha,
         design_sha256=_hash(
@@ -178,10 +187,11 @@ def _recheck(workspace, pid, state):
     current = state["rounds"][-1]
     challenge = current["challenge"]
     candidate = Candidate.model_validate(
-        {k: challenge[k] for k in Candidate.model_fields}
+        {k: challenge[k] for k in Candidate.model_fields if k in challenge}
     )
     binding, manifest = _checked(workspace, pid, candidate)
     prior = {**state, "rounds": state["rounds"][:-1], "open_findings": current["needs"]}
+    _check_iteration(prior, candidate)
     if challenge != _challenge(
         prior, binding, challenge["nonce"], challenge["issued_utc"]
     ):
@@ -297,7 +307,29 @@ def _record_red(workspace, state, manifest, decision):
     current["outcome"] = "RED"
 
 
+def _rejections(state):
+    return [r for r in state["rounds"] if r["outcome"] == "RED"]
+
+
+def _check_iteration(state, candidate):
+    rejected = _rejections(state)
+    if len(rejected) >= 5:
+        raise ValueError("REVIEW_OWNER_ESCALATION_REQUIRED")
+    report = candidate.architecture
+    if len(rejected) < 3:
+        if report is not None:
+            raise ValueError("REVIEW_ARCHITECTURE_NOT_DUE")
+        return
+    if not report:
+        raise ValueError("REVIEW_ARCHITECTURE_REQUIRED")
+    if report.previous_manifest_sha256 != rejected[-1]["challenge"][
+        "manifest_sha256"
+    ] or sorted(report.finding_ids) != sorted(state["open_findings"]):
+        raise ValueError("REVIEW_ARCHITECTURE_SCOPE_MISMATCH")
+
+
 def _submit(workspace, pid, state, candidate, model_sha):
+    _check_iteration(state, candidate)
     rounds = state["rounds"]
     if rounds:
         current = rounds[-1]
@@ -358,6 +390,7 @@ def _status(workspace, pid, state, sha):
         "prior_goals": [r["goal"]["id"] for r in state["prior_goals"]],
         "legacy_sha256": state.get("legacy_sha256"),
         "round_count": len(state["rounds"]),
+        "rejection_count": len(_rejections(state)),
     }
     if not state["rounds"]:
         return dict(
@@ -374,6 +407,18 @@ def _status(workspace, pid, state, sha):
         validate_all=challenge["validation"],
     )
     if current["outcome"] == "RED":
+        if result["rejection_count"] >= 5:
+            return dict(
+                **result,
+                status="OWNER_DECISION_REQUIRED",
+                next_action="Stop automatic iterations. Escalate the five rejections and unresolved findings to the owner.",
+            )
+        if result["rejection_count"] >= 3:
+            return dict(
+                **result,
+                status="ARCHITECTURE_REVIEW_REQUIRED",
+                next_action="Review the root cause. Bind candidate.architecture to this rejected manifest and every open finding before resubmission.",
+            )
         return dict(
             **result,
             status="REQUIRES_REVISION",

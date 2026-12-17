@@ -133,6 +133,35 @@ def _declarations(p: ProjectV2, issues, ports, sources):
         if key in classified:
             issues["DERIVED_MANUFACTURER_CLAIM"].add(subject)
 
+    # Local expansion modules share a CPU address space. An Ethernet cable
+    # between independent controllers does not merge those spaces.
+    owner = {}
+
+    def root(device):
+        while device in owner:
+            device = owner[device]
+        return device
+
+    for bus in [*p.imported.module_buses, *p.declarations.module_buses]:
+        first = root(bus.devices[0])
+        for device in bus.devices[1:]:
+            other = root(device)
+            if other != first:
+                owner[other] = first
+    assigned = {}
+    for channel in p.channels:
+        if not channel.address:
+            continue
+        if any(
+            c.get(channel.address_source) in {"derived", "reference"}
+            for c in (p.imported.source_classes, p.declarations.source_classes)
+        ):
+            issues["ADDRESS_EVIDENCE_REQUIRED"].add(channel.id)
+        key = root(ports[channel.port].device), channel.address.casefold()
+        previous = assigned.setdefault(key, channel.id)
+        if previous != channel.id:
+            issues["MODULE_BUS_ADDRESS_CONFLICT"].update((previous, channel.id))
+
 
 def integrity_issues(p: Project, *, include_unresolved=False) -> dict[str, list[str]]:
     """Return deterministic, object-level failures, including on historical models."""
@@ -217,9 +246,18 @@ def integrity_issues(p: Project, *, include_unresolved=False) -> dict[str, list[
     for wire in p.wires:
         if wire.medium != "conductor":
             continue
-        first = ends.setdefault(frozenset((wire.a, wire.b)), wire.id)
-        if first != wire.id:
-            issues["DUPLICATE_CONDUCTOR"].update((first, wire.id))
+        # A second number alone is not a second physical lead. V2 can
+        # distinguish separately assigned conductors by unique cable cores.
+        first_wire = ends.setdefault(frozenset((wire.a, wire.b)), wire)
+        if first_wire.id != wire.id and not (
+            isinstance(p, ProjectV2)
+            and first_wire.core
+            and wire.core
+            and first_wire.core != wire.core
+            and first_wire.cable
+            and wire.cable
+        ):
+            issues["DUPLICATE_CONDUCTOR"].update((first_wire.id, wire.id))
         if wire.number is not None:
             first = numbers.setdefault(number_key(wire.number), wire.id)
             if first != wire.id:
@@ -312,9 +350,73 @@ def integrity_issues(p: Project, *, include_unresolved=False) -> dict[str, list[
     return {code: sorted(ids) for code, ids in sorted(issues.items())}
 
 
+def require_claim_continuity(original: Project, current: Project) -> None:
+    """Never detach immutable source claims from the objects they describe."""
+    if not isinstance(current, ProjectV2):
+        return
+    if current.proposed_wires:
+        previous = index(original, "wires")
+        wires = index(current, "wires")
+
+        def edge(wire):
+            return wire.net, frozenset((wire.a, wire.b))
+
+        protected = set()
+        for key in sorted(current.proposed_wires):
+            a, b = previous.get(key), wires.get(key)
+            if not a or not b or edge(a) != edge(b) or b.medium != a.medium:
+                raise ValueError(f"PROPOSED_WIRE_MISMATCH {key}")
+            protected.add(edge(a))
+        for wire in current.wires:
+            old = previous.get(wire.id)
+            if edge(wire) in protected and (not old or edge(old) != edge(wire)):
+                raise ValueError(f"PROPOSED_WIRE_CONFLICT {wire.id}")
+    if not current.imported.pins:
+        return
+    before = index(original, "devices")
+    after = index(current, "devices")
+    ports = index(current, "ports")
+    sources = index(current, "sources")
+    claimed = {
+        (port.device, port.physical_pin.casefold()): port.id
+        for port in current.ports
+        if port.physical_pin
+    }
+    for pin in current.imported.pins:
+        a, b = before.get(pin.device), after.get(pin.device)
+        if not a or not b or (a.manufacturer, a.model) != (b.manufacturer, b.model):
+            raise ValueError(f"PIN_DEVICE_MODEL_MISMATCH {pin.device}")
+        doc = sources.get(pin.source)
+        if (
+            not doc
+            or doc.kind != "manufacturer"
+            or doc.document_sha256 != pin.document_sha256
+        ):
+            raise ValueError(f"PIN_SOURCE_MISMATCH {pin.source_port}")
+        owner = claimed.get((pin.device, pin.pin.casefold()))
+        if owner is not None and owner != pin.port:
+            raise ValueError(f"PIN_TARGET_CONFLICT {pin.source_port}")
+        if pin.open:
+            continue
+        port = ports.get(pin.port)
+        if (
+            not port
+            or port.device != pin.device
+            or (
+                (port.physical_pin, port.pin_source)
+                not in ((None, None), (pin.pin, pin.source))
+            )
+        ):
+            raise ValueError(f"PIN_TARGET_MISMATCH {pin.source_port}")
+
+
 def require_integrity(p: Project) -> None:
     failures = integrity_issues(p)
     if failures:
-        raise ValueError(
-            " | ".join(f"{code} {', '.join(ids)}" for code, ids in failures.items())
-        )
+        guidance = {
+            "ADDRESS_EVIDENCE_REQUIRED": "Provide a user_decision or manufacturer source for each address, or omit both address and address_source.",
+            "INVALID_CAPACITY_DECLARATION": "Check for a unique existing port and unclassified manufacturer evidence. Omit unsupported capacity claims.",
+        }
+        messages = [f"{code} {', '.join(ids)}" for code, ids in failures.items()]
+        messages.extend(guidance[code] for code in failures if code in guidance)
+        raise ValueError(" | ".join(messages))

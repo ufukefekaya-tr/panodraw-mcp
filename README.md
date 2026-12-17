@@ -24,10 +24,12 @@ The initial focus is machine and automation panels. Included examples cover moto
 
 ## Quick start
 
-Use Python 3.12, [uv](https://docs.astral.sh/uv/getting-started/installation/) and read access to this private repository.
+To investigate a terminal warning, use `project(operation="evidence", section="terminal_conflicts", project_id="…")`. [Compare current and archived labels](docs/validation.md#terminal-legends-and-archived-labels).
+
+Install Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ~~~sh
-git clone --branch codex/ecad-preview https://github.com/ufukefekaya-tr/panodraw-mcp.git
+git clone https://github.com/ufukefekaya-tr/panodraw-mcp.git
 cd panodraw-mcp
 uv sync --locked --python 3.12
 uv run --locked panodraw --help
@@ -39,11 +41,35 @@ The automation demo creates a synthetic two-enclosure project. The preview run p
 ~~~text
 workspace/projects/automation-review/builds/review/
 ├── TECHNICAL/         PDF and per-sheet DXF
-├── lists/             CSV and JSON engineering schedules
+├── lists/             Terminal plan, printable schedules, CSV and JSON
 ├── fonts/             Fonts and notices for the drawing package
 ├── model.json         Exact model snapshot
 └── manifest.json      Revision, engine and artifact hashes
 ~~~
+
+### Trace a terminal from cabinet to field
+
+[Open the 36-page sample project](docs/media/vacuum.pdf) · [Motor control](docs/direct-start.md) · [Automation](docs/automation.md) · [Parts](docs/parts.md) · [Revision reports](docs/report-changes.md)
+
+[![Vacuum pump power circuit with a three-phase motor, PE and terminal strip X1](docs/media/motor-power.png)](docs/media/vacuum.pdf)
+
+This synthetic project has 14 circuit sheets and 50 terminals. Its file checks pass. Port capacity, power data and manufacturer evidence remain open. Use the sample to explore navigation and drawing output.
+
+Build the [two-cabinet vacuum forming example](examples/vacuum/brief.txt) in a fresh workspace.
+
+~~~sh
+uv run --locked python examples/vacuum/run.py ./machine-workspace
+~~~
+
+Start with `machine-workspace/projects/tf-vac-01/builds/technical-01/project.pdf`. Select **X1:1** on circuit sheet 3. A PDF reader with internal link support takes you to the terminal row on page 15. Check the cabinet and field destinations, both wire numbers and the cable core. Select the terminal tag or sheet number in the row to return to the circuit.
+
+The MCP and CLI `drawing` build response includes the full path in `project_pdf`. A project without defined terminals has no terminal plan. Unused positions do not link to unrelated circuits.
+
+The printed cable schedule shows each core and its endpoints. Unassigned cores stay distinct from documented spares. For local expansion modules you can declare the module order and read it back with `reports` and `name=module_bus`. See [validation and data entry](docs/validation.md).
+
+Separate files are also available. On sheet 3 of `TECHNICAL/drawing.pdf`, follow wire 36 from FR1:T1 to X1:1. Wire 37 continues through core 1 of W03 to M1:U. The first row of `lists/terminal-plan.pdf` traces both sides of the same terminal. Each terminal sheet also has a DXF. See `lists/schedules.pdf` for I/O, network connections, materials, wires and open inputs. Schedule pages are counted separately from schematics.
+
+In MCP or the CLI, check `terminal_plan` in the `drawing` response for strip and terminal counts, open sides and paths. Use `reports` with `name=terminals` to read the connections. If no terminals are defined, the PDF path is null. Missing hardware is never inferred. This synthetic example lacks manufacturer evidence, so `ENGINEERING_EVIDENCE` remains open.
 
 <details>
 <summary>See a full field-input sheet</summary>
@@ -105,7 +131,7 @@ The CLI consumes the same JSON as the MCP tools through `--input`, `--stdin` or 
 
 | Tool | Purpose |
 | --- | --- |
-| `project` | Create, list, inspect or migrate a project. Read its schemas. |
+| `project` | Create, list, inspect or migrate a project. Inspect schemas and [source evidence](docs/migration.md#local-evidence). |
 | `requirements` | Inspect recorded decisions and outstanding technical inputs. |
 | `catalog` | Find templates, symbol libraries and read their geometry. |
 | `design` | Apply source-bound commands as a revision-checked batch. |
@@ -123,8 +149,8 @@ The CLI consumes the same JSON as the MCP tools through `--input`, `--stdin` or 
 
 ## Preview status
 
-- **Verified in this preview.** 145 automated tests passed on both Windows and WSL Linux. A fresh local installation on each platform exposed all 13 MCP tools, generated a review package and reopened the same project in a second session. An independent 400 dpi catalog review recognized 22 of 25 symbol families in the final trial.
-- **Drawing work in progress.** Compact title blocks, vertical multi-line power paths, ladder control diagrams and efficient automatic placement across different panel variants are the visual target. Current compositions cover supported function families. Other circuits use the general wiring view.
+- **0.1.0a13 verification.** The Windows test suite passed 391 tests. Across five generated cases, independent checks matched 36 schematic sheets to their function names, DXF title blocks and PDF bookmarks. One case deliberately stresses the title length limit.
+- **Drawing scope.** Supported circuits use vertical multi-line power paths, ladder control and compact title blocks. Other circuits use the general wiring view. Check routing, references and print legibility on new panel configurations.
 - **Engineering scope.** Output packages carry review-draft status. Model checks and artifact readback have separate results. Formal IEC conformity, hardware qualification, protection selection and construction approval remain separate engineering decisions.
 
 | Documentation | Read it for |

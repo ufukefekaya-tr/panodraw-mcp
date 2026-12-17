@@ -4,7 +4,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from .integrity import require_integrity
+from .integrity import require_claim_continuity, require_integrity
 from .model import RECORD_TYPES, Project
 from .project_codec import ImportedFacts, ProjectV2, decode_project, parse_record
 from .reconciliation import Mapping, compare
@@ -15,8 +15,7 @@ def _escape(value):
     return str(value).replace("~", "~0").replace("/", "~1")
 
 
-def _inventory(p: Project):
-    data = p.model_dump(mode="json")
+def _inventory(data):
     values = {}
     for table, rows in data.items():
         if table in RECORD_TYPES and rows:
@@ -96,31 +95,56 @@ def _reconcile(snapshot: bytes, mapping: bytes, inventory, project):
         )
         for pointer, row in rows.items()
     }
-    return dict(
-        roots=len(source),
-        document_source=spec.document_source,
-        counts=dict(Counter(r.disposition for r in spec.rows)),
-        values=values,
-    ), facts
+    # A proposed interface may be represented by several physical fragments.
+    # Carry the most restrictive declaration across the whole wire identity.
+    proposed_wires = sorted(
+        {
+            row.target.split("/")[-1]
+            for pointer, row in rows.items()
+            if row.target
+            and row.target.startswith("/wires/")
+            and isinstance(covered[pointer], dict)
+            and covered[pointer].get("connection_class") == "PROPOSED_INTERFACE"
+        }
+    )
+    return (
+        dict(
+            roots=len(source),
+            document_source=spec.document_source,
+            counts=dict(Counter(r.disposition for r in spec.rows)),
+            values=values,
+        ),
+        facts,
+        proposed_wires,
+    )
 
 
-def _plan(files, target):
+def _plan(files, target, *, legacy_defaults=False):
     raw = files["v1.json"]
     old = decode_project(raw)
     if type(old) is not Project or old.id == target:
         raise ValueError("DISTINCT_TARGET_AND_V1_SOURCE_REQUIRED")
     require_integrity(old)
-    inventory = _inventory(old)
     data = old.model_dump(mode="json")
+    if legacy_defaults:
+        # Reproduce the earlier serializer for audit only. This schema could
+        # not carry a spare flag, even an explicitly supplied false value.
+        if any("spare" in core.model_fields_set for core in old.cores):
+            raise ValueError("MIGRATION_AUDIT_MISMATCH")
+        for core in data["cores"]:
+            del core["spare"]
+    inventory = _inventory(data)
     data.update(
         schema_version="panodraw.project/v2", id=target, revision=1, parent=None
     )
-    external, facts = (
+    external, facts, proposed_wires = (
         _reconcile(files["source.json"], files["mapping.json"], inventory, old)
         if "source.json" in files
-        else (None, ImportedFacts())
+        else (None, ImportedFacts(), [])
     )
     data["imported"] = facts.model_dump(mode="json")
+    if legacy_defaults and data["imported"].pop("module_buses"):
+        raise ValueError("MIGRATION_AUDIT_MISMATCH")
     values = external["values"] if external else {}
     crosswalk = json_bytes(
         dict(
@@ -159,6 +183,8 @@ def _plan(files, target):
     data["migration"] = dict(**origin, plan_sha256=plan_sha)
     model = json_bytes(data)
     candidate = decode_project(model)
+    candidate._proposed_wires = frozenset(proposed_wires)
+    require_claim_continuity(old, candidate)
     require_integrity(candidate)
     result = dict(
         source_project_id=old.id,
@@ -170,6 +196,7 @@ def _plan(files, target):
         object_count=sum(len(getattr(old, t)) for t in RECORD_TYPES),
         source_roots=external["roots"] if external else 0,
         dispositions=external["counts"] if external else {},
+        proposed_wires=proposed_wires,
         declared_only=origin["declared_only"],
         typed_comparisons=sum(
             row["comparison"] != "DECLARED_UNVERIFIED" for row in values.values()
@@ -207,6 +234,10 @@ def audit(workspace, p, sha):
         files.update({n: read(n) for n in ("source.json", "mapping.json")})
     model, walk, result = _plan(files, p.id)
     first, initial = list(workspace.history(p, sha))[-1]
+    if digest(model) != initial:
+        # Both codecs must match the exact archived bytes and identity map.
+        # No record is rewritten and all checks below remain mandatory.
+        model, walk, result = _plan(files, p.id, legacy_defaults=True)
     if (
         first.revision != 1
         or digest(model) != initial
@@ -215,6 +246,8 @@ def audit(workspace, p, sha):
         or walk != read("crosswalk.json")
     ):
         raise ValueError("MIGRATION_AUDIT_MISMATCH")
+    p._proposed_wires = frozenset(result["proposed_wires"])
+    require_claim_continuity(first, p)
     return dict(
         **result, current_sha256=sha, current=sha == initial, archive_integrity="PASS"
     )

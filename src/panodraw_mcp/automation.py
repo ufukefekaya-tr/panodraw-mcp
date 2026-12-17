@@ -387,6 +387,28 @@ def validate_networks(project: Project, tables: dict):
                 raise ValueError(f"ONE_CONNECTOR_LINK_REQUIRED {seg.id}")
             a, b, w = pairs[0]
             if (
+                seg.protocol == "motor_feedback"
+                and project.schema_version == "panodraw.project/v2"
+            ):
+                kinds = tables["devices"]
+                if kinds[a.device].kind != "drive" or kinds[b.device].kind != "motor":
+                    raise ValueError(f"FEEDBACK_OWNER_MISMATCH {seg.id}")
+
+                # Terminal sides keep the conductor net. Compare to the actual
+                # motor phase nets, without guessing from the connector name.
+                def line_nets(device):
+                    return {
+                        line.net
+                        for line in project.wires
+                        for end in (line.a, line.b)
+                        if owner[end] == device and ports[end].role == "line"
+                    }
+
+                motor = line_nets(b.device)
+                feed = line_nets(a.device)
+                if motor and feed and not motor <= feed:
+                    raise ValueError(f"FEEDBACK_AXIS_MISMATCH {seg.id}")
+            if (
                 (a.interface, b.interface) != LINK_PORTS[seg.protocol]
                 or w.medium != "cable_link"
                 or used[a.id] != 1

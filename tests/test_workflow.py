@@ -200,6 +200,14 @@ def test_no_fixed_sheet_limit(pages):
     plan = make_scene(p, "TECHNICAL")
     assert len(plan) == pages
     assert sum(s.kind == "wire" for page in plan for s in page.strokes) == n
+    if pages == 8:
+        from panodraw_mcp.output import inspect_layout
+
+        for paper in ("A0", "A1", "A2", "A3", "A4"):
+            variant = p.model_copy(
+                update={"profile": p.profile.model_copy(update={"paper": paper})}
+            )
+            inspect_layout(make_scene(variant, "TECHNICAL"))
 
 
 def test_stdio_from_unrelated_cwd_and_after_restart(tmp_path):

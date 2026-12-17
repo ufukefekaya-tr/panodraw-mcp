@@ -1,0 +1,15 @@
+TF-VAC-01 • Termoplastik levha vakum şekillendirme
+17.12.2026 • Sentetik işlev çalışması • Yerel TECHNICAL inceleme taslağı
+
+P1 ana panosu üç faz ve PE alır. P1, P2 saha panosuna korumalı üç faz, PE ve ayrı bir 24 V DC çifti verir. P1 dağıtım noktaları B1 ve D1, P2 dağıtım noktaları B2 ve D2'dir. Bunlar işlevsel bara düğümleridir. Bağlantı kapasitesi, saha terminalleri ve fiziksel uçlar donanım seçildiğinde ayrıca doğrulanır.
+
+P1'de doğrudan yol verilen vakum pompası M1, fan sürücüsü VFD1, kızak sürücüsü SD1, PLC, HMI ve Ethernet anahtarı SW1 bulunur. M1, fan M2, kızak motoru M3 ve ısıtıcı EH1 makine üzerindedir. P2'de uzak I/O RIO1, ısıtma güç kontrolörü PC1 ve valf ara rölesi K1 bulunur. SD1 ile M3 arasındaki enkoder bağlantısı motor beslemesinden ayrıdır. SW1 üzerinden PLC, HMI, RIO1 ve SD1 arasında işlevsel Ethernet bağlantısı varsayılır.
+
+Operatör sabit kalıba levha koyar, çerçeveyi kapatır ve HMI'dan çevrimi başlatır. Levha, çerçeve ve harici izin durumu izlenir. Servo kızağı levhanın üzerine getirir. Pirometre hedefe erişimi bildirdiğinde ısıtma kapatılır ve kızak geri çekilir. Kızak geri çekildiğinde kalıba vakum uygulanır. Vakum doğrulanınca fan soğutması başlar. Çevrim sonunda kalıp atmosfere açılır. Operatör parçayı çıkartır. Duruş, sıfırlama ve reçete HMI'dan seçilir. Servo hedefleri, konum, referans ve sürücü durumu ağ verisidir.
+
+PLC girişleri DI01 KM1 geri bildirimi, DI02 FR1 aşırı yük açması, DI03 VFD1 arızası, DI04 harici çalışma iznidir. PLC çıkışları DO01 KM1 bobini, DO02 fan çalıştırma ve AO01 fan hızıdır.
+RIO1 girişleri DI01 levha, DI02 çerçeve, AI01 pirometre ve AI02 vakumdur. RIO1 çıkışları DO01 K1 bobini, DO02 ısıtma izni ve AO01 ısıtma gücüdür. K1 kontağı YV1 vakum valfini kumanda eder.
+
+İşlevsel arayüz varsayımları • Harici sistem bir durum kontağı verir. Algılayıcılar 24 V DC beslemelidir. Analog ölçüm ve referanslar ayrı sinyal ve referans çifti taşır. Dijital sürücü ve kontrolör sinyalleri ilgili 0 V düğümüne referanslıdır. Üreticiye özgü sinyal türü, konnektör veya pin belirtilmez.
+
+Açık mühendislik girdileri • Gerilim ve yük anma değerleri, kısa devre ve koruma seçimi, iletken boyutları, uç ve terminal kapasitesi, ekranlama, fiziksel adresler, emniyet işlevleri, sıcaklık sınırları, duruş davranışı ve PLC programı bağımsız doğrulama bekler. Harici durum kontağı emniyet devresi değildir. Bu deneme saha uygulaması veya imalat onayı sağlamaz.

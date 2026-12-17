@@ -7,9 +7,11 @@ import re
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
+from threading import Lock
 from typing import Annotated, Literal
 from unicodedata import normalize
 
+import pypdfium2 as pdfium
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from PIL import Image
@@ -207,13 +209,36 @@ def independent(first: Invocation, second: Invocation) -> None:
         raise ValueError("INDEPENDENT_REVIEW_INVOCATIONS_REQUIRED")
 
 
+# PDFium requires serialized access even when reviewing different projects.
+_RENDER_LOCK = Lock()
+
+
+def render_review_page(pdf: bytes, page_number: int, dpi: int) -> Image.Image:
+    """Return the canonical grayscale raster of one verified technical page."""
+    if not 100 <= dpi <= 400:
+        raise ValueError("REVIEW_DPI_OUT_OF_RANGE")
+    with _RENDER_LOCK, pdfium.PdfDocument(pdf) as doc:
+        if not 1 <= page_number <= len(doc):
+            raise ValueError("REVIEW_PDF_PAGE_INVALID")
+        page = doc[page_number - 1]
+        try:
+            bitmap = page.render(scale=dpi / 72, grayscale=True)
+            try:
+                return bitmap.to_pil().convert("L")
+            finally:
+                bitmap.close()
+        finally:
+            page.close()
+
+
 def verify_pages(
     workspace: Workspace, challenge: dict, proof: Invocation, opened: list
 ) -> None:
-    """Check the actual sidecars. The launcher attests rendering and inspection."""
+    """Match decoded pixels to the PDF independently of the signed file digest."""
     pid = challenge["project_id"]
     folder = workspace.build_path(pid, challenge["build_id"])
-    pdf = PdfReader(BytesIO((folder / "TECHNICAL/drawing.pdf").read_bytes()))
+    raw_pdf = (folder / "TECHNICAL/drawing.pdf").read_bytes()
+    pdf = PdfReader(BytesIO(raw_pdf))
     seen = set()
     for page in opened:
         png = workspace.inside(
@@ -229,6 +254,8 @@ def verify_pages(
         data = png.read_bytes()
         if digest(data) != page.png_sha256:
             raise ValueError("REVIEW_PNG_HASH_MISMATCH")
+        if digest(raw_pdf) != page.pdf_sha256:
+            raise ValueError("REVIEW_PDF_HASH_MISMATCH")
         box = pdf.pages[page.page - 1].mediabox
         size = [float(n) * proof.dpi / 72 for n in (box.width, box.height)]
         try:
@@ -241,7 +268,11 @@ def verify_pages(
                 image.verify()
             with Image.open(BytesIO(data), formats=["PNG"]) as image:
                 image.load()
-                if image.mode not in {"L", "RGB"} or image.is_animated:
+                if (
+                    image.mode not in {"L", "RGB"}
+                    or image.is_animated
+                    or "transparency" in image.info
+                ):
                     raise ValueError("REVIEW_PNG_FORMAT_INVALID")
                 raster = image.convert("L")
                 low, high = raster.getextrema()
@@ -251,5 +282,11 @@ def verify_pages(
                 if fingerprint in seen:
                     raise ValueError("REVIEW_PNG_PAGE_REUSED")
                 seen.add(fingerprint)
+                expected = render_review_page(raw_pdf, page.page, proof.dpi)
+                if (
+                    image.size != expected.size
+                    or image.tobytes() != expected.convert(image.mode).tobytes()
+                ):
+                    raise ValueError("REVIEW_PNG_CONTENT_MISMATCH")
         except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
             raise ValueError("REVIEW_PNG_INVALID") from exc

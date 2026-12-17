@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
+from .briefs import pending_ids
 from .integrity import check_three_phase_feed, integrity_issues, manufacturer_claims
 from .model import Key, Project, Record, Text, index, required
 from .project_codec import ProjectV2
@@ -238,16 +239,24 @@ def field_link(project: Project, req: FieldLink) -> dict:
     }
 
 
-def graph(p: Project):
+def graph(p: Project, *, include_proposed=False, typed_edges=False):
+    """Use table-qualified IDs when excluding a specific kind of edge.
+
+    Public traces still expose the original wire and terminal IDs.
+    """
     adjacency = defaultdict(list)
     for w in p.wires:
-        if w.medium == "cable_link":
+        if w.medium == "cable_link" or (
+            not include_proposed and w.id in p.proposed_wires
+        ):
             continue
-        adjacency[w.a].append((w.b, w.id))
-        adjacency[w.b].append((w.a, w.id))
+        key = ("wire", w.id) if typed_edges else w.id
+        adjacency[w.a].append((w.b, key))
+        adjacency[w.b].append((w.a, key))
     for t in p.terminals:
-        adjacency[t.inner].append((t.outer, t.id))
-        adjacency[t.outer].append((t.inner, t.id))
+        key = ("terminal", t.id) if typed_edges else t.id
+        adjacency[t.inner].append((t.outer, key))
+        adjacency[t.outer].append((t.inner, key))
     return {k: sorted(v) for k, v in adjacency.items()}
 
 
@@ -288,6 +297,53 @@ def check(p: Project, scope: str, readback: dict | None = None) -> dict:
     topology = {"all", "connectivity", "electrical"}
     if scope in topology:
         failures = integrity_issues(p, include_unresolved=scope != "connectivity")
+        if isinstance(p, ProjectV2):
+            from .behavior import holding_test
+            from .mechanisms import by_path
+
+            if p.direct_starts:
+                from .starter_audit import audit_starters
+
+                issues = audit_starters(p)
+                rule(
+                    "DIRECT_START_CIRCUITS",
+                    "FAIL" if issues else "PASS",
+                    [s.request.id for s in p.direct_starts],
+                    violations=issues,
+                )
+            for circuit in p.coupling.holding if p.coupling else []:
+                try:
+                    report = holding_test(p, circuit)
+                except ValueError as exc:
+                    rule("HOLDING_LOGIC", "FAIL", [circuit.coil], str(exc))
+                else:
+                    rule(
+                        "HOLDING_LOGIC",
+                        report["status"],
+                        [circuit.coil],
+                        violations=report["violations"],
+                    )
+            owned = by_path(p)
+            devices, ports = index(p, "devices"), index(p, "ports")
+            unresolved = sorted(
+                path.id
+                for path in p.device_paths
+                if path.id not in owned
+                and (
+                    p.coupling is not None
+                    or (
+                        devices[ports[path.a].device].kind == "protection"
+                        and path.kind != "breaker"
+                    )
+                )
+            )
+            if unresolved:
+                rule(
+                    "MECHANISM_UNRESOLVED",
+                    "NOT_RUN",
+                    unresolved,
+                    "A shared operator must be declared before contact behavior is assessed.",
+                )
         unassessed = failures.pop("CONTACT_PHASE_UNRESOLVED", [])
         if unassessed:
             rule(
@@ -299,7 +355,16 @@ def check(p: Project, scope: str, readback: dict | None = None) -> dict:
         for code, objects in failures.items():
             rule(code, "FAIL", objects)
         by_net = defaultdict(set)
-        adjacency = graph(p)
+        # Check whether the design itself is broken, while withholding positive
+        # continuity claims for a design that still includes proposed wires.
+        adjacency = graph(p, include_proposed=True, typed_edges=True)
+        pending_wires = p.proposed_wires.intersection(w.id for w in p.wires)
+        pending_nets = {w.net for w in p.wires if w.id in pending_wires}
+        active_ports = {c.port for c in p.channels if not c.spare}
+        pending_io = any(
+            w.net in pending_nets and (w.a in active_ports or w.b in active_ports)
+            for w in p.wires
+        )
         for w in p.wires:
             if w.medium == "conductor":
                 by_net[w.net].update((w.a, w.b))
@@ -312,6 +377,8 @@ def check(p: Project, scope: str, readback: dict | None = None) -> dict:
             "NET_CONTINUITY",
             "FAIL"
             if disconnected
+            else "NOT_RUN"
+            if pending_wires
             else "PASS"
             if by_net
             else "NOT_APPLICABLE"
@@ -332,6 +399,8 @@ def check(p: Project, scope: str, readback: dict | None = None) -> dict:
             "ACTIVE_IO_WIRED",
             "FAIL"
             if unwired
+            else "NOT_RUN"
+            if pending_io
             else "PASS"
             if any(not c.spare for c in p.channels)
             else "NOT_APPLICABLE",
@@ -343,7 +412,9 @@ def check(p: Project, scope: str, readback: dict | None = None) -> dict:
             if not channel.terminal or channel.spare:
                 continue
             term = terms[channel.terminal]
-            from_plc = reachable(adjacency, channel.port, excluded=term.id)
+            from_plc = reachable(
+                adjacency, channel.port, excluded=("terminal", term.id)
+            )
             if (
                 term.inner not in from_plc
                 or term.outer in from_plc
@@ -354,6 +425,8 @@ def check(p: Project, scope: str, readback: dict | None = None) -> dict:
             "IO_TERMINAL_PATH",
             "FAIL"
             if wrong_terminal
+            else "NOT_RUN"
+            if pending_io
             else "PASS"
             if any(c.terminal and not c.spare for c in p.channels)
             else "NOT_APPLICABLE",
@@ -376,6 +449,13 @@ def check(p: Project, scope: str, readback: dict | None = None) -> dict:
                     pending,
                     "Archive integrity and typed comparisons do not establish engineering approval.",
                     reconciliation=summary,
+                )
+            if p.proposed_wires:
+                rule(
+                    "PROPOSED_INTERFACE_WIRES",
+                    "FAIL",
+                    sorted(p.proposed_wires),
+                    "Review the imported interface proposals before treating these routes as connected.",
                 )
             if p.imported.pins:
                 rule(
@@ -470,7 +550,7 @@ def check(p: Project, scope: str, readback: dict | None = None) -> dict:
                 sorted(missing_power_data),
                 "Unknown nominal potentials and phase identities cannot be inferred from text.",
             )
-        unknown = [r.id for r in p.requirements if r.input_needed]
+        unknown = [r.id for r in p.requirements if r.input_needed] + pending_ids(p)
         unknown += [x.id for x in p.ports if x.physical_pin is None]
         unknown += [x.id for x in p.channels if not x.spare and x.address is None]
         unknown += [

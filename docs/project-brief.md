@@ -43,13 +43,13 @@ Pano tasarımcıları, otomasyon mühendisleri ve denetçiler cihazları, bağla
 | Local MCP and CLI share a service | Two-platform local installation opened 13 stdio tools, generated and verified a package, then reopened the same model in a new session. |
 | Real technical output | Included synthetic PDF and DXF examples. Export readback checks CAD geometry, physical connections, PDF targets and artifact hashes against the archived model. |
 | Versioned technical symbols | A data-only catalog binds shape, pins and source information to a revision. The final independent masked review recognized 22 of 25 symbol families at 400 dpi. |
-| Regression coverage | 145 automated tests passed separately on Windows and WSL Linux for the approved symbol snapshot. |
-| Active drawing roadmap | Compact document forms, vertical power paths, ladder control, automatic placement and broader panel variants are development targets. |
+| Regression coverage | Version 0.1.0a13 passed 391 tests on Windows. The earlier symbol snapshot passed 145 tests on Windows and WSL Linux. |
+| [Example project](media/vacuum.pdf) | Follow terminal X1:1 from sheet 3 to the terminal plan on page 15 and back. The sample has 14 circuit sheets and 50 terminals. |
 
 The term **engineering preview** describes this branch. Every drawing package carries review-draft status. Formal IEC conformity, hardware qualification, protection selection, construction approval and the final visual comparison across panel families remain release gates. Present the samples as synthetic engineering examples.
 
 ## Next documentation milestones
 
-1. Compact technical title blocks, typography, paper and navigation.
-2. Vertical power and ladder control layouts derived from the electrical graph.
+1. Extend print-scale review across paper sizes and dense circuits.
+2. Check wire returns, contact images and reciprocal references across panel variants.
 3. Independent artifact assessment across multiple panel families, followed by distribution and release review.

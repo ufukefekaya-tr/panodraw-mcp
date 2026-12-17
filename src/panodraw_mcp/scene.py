@@ -18,6 +18,7 @@ class Stroke:
     identity: str = ""
     start: str = ""
     end: str = ""
+    cabled: bool = False
 
 
 @dataclass
@@ -30,6 +31,22 @@ class Label:
     target_page: int | None = None
     target_xy: tuple[float, float] | None = None
     reference_xy: tuple[float, float] | None = None
+    rotation: int = 0
+    terminal_id: str | None = None
+    pe_key: str | None = None
+    wire_id: str | None = None
+
+    def bounds(self, width):
+        if self.rotation == 90:
+            return (
+                self.x - self.size,
+                self.y,
+                self.x + 0.32 * self.size,
+                self.y + width,
+            )
+        if self.rotation != 0:
+            raise ValueError("LABEL_ROTATION_UNSUPPORTED")
+        return (self.x, self.y - 0.32 * self.size, self.x + width, self.y + self.size)
 
 
 @dataclass
@@ -46,6 +63,10 @@ class Page:
     font: str = TECHNICAL_FONT
     view: str = "TECHNICAL"
     shapes: list[Shape] = field(default_factory=list)
+    junctions: list[tuple[float, float]] = field(default_factory=list)
+    function_ids: tuple[str, ...] = ()
+    title_parts: tuple[str, ...] = ()
+    title_suffix: str = ""
 
 
 def snapshot(pages):
@@ -116,8 +137,12 @@ def make_scene(p: Project, view: str = "TECHNICAL") -> list[Page]:
 def _make_scene(p: Project) -> list[Page]:
     from .document import decorate
 
+    if getattr(p, "coupling", None) is not None:
+        from .flow import Flow
+
+        return Flow(p).compile()
     symbols = Symbols(p)
-    width, height = (420, 297) if p.profile.paper == "A3" else (297, 210)
+    width, height = p.profile.paper_mm
     pitch = 32
     left, right = 50, width - 50
     per_row = max(1, int((right - left) // 106))
@@ -243,6 +268,10 @@ def _make_scene(p: Project) -> list[Page]:
                     page.strokes.append(Stroke((x1, y), (x2, y), kind, wire.id, a, b))
                     potential = potentials[nets[wire.net].potential]
                     fields = [wire.number, nets[wire.net].label, potential.label]
+                    if wire.id in p.proposed_wires:
+                        fields.append(
+                            "ÖNERİ" if p.profile.language == "tr" else "PROPOSED"
+                        )
                     if wire.cable:
                         fields.append(
                             cables[wire.cable].tag
@@ -427,14 +456,15 @@ def stroke_hits_box(stroke, box):
 def place_reference(page, x, y, text):
     width = text_width(text, 2.5)
     offsets = (4, -width - 4, 13, -width - 13)
-    occupied = [
-        (
-            label.x,
-            label.y - 0.85,
-            label.x + text_width(label.text, label.size),
-            label.y + label.size,
+    # Some compact multi-pole banks have less room between phases than
+    # a printed reference needs. Search the adjacent gutters as a fallback.
+    wire = text.startswith("W ")
+    if wire:
+        offsets = tuple(
+            dx for gap in (1.35, 4, 8, 13, 22, 31, 40) for dx in (gap, -width - gap)
         )
-        for label in page.labels
+    occupied = [
+        label.bounds(text_width(label.text, label.size)) for label in page.labels
     ]
     vertical = (
         (12, 17, -8, 5, -13, -18)
@@ -443,32 +473,52 @@ def place_reference(page, x, y, text):
     )
     strokes = list(layout_strokes(page))
     margin = 1.5 if text.startswith("R ") else 0.45
-    for dy in vertical:
-        for dx in offsets:
-            left, bottom = x + dx, y + dy
-            box = (left, bottom - 0.85, left + width, bottom + 2.5)
-            if not (
-                17 < box[0]
-                and box[2] < page.width - 10
-                and 40 < box[1]
-                and box[3] < page.height - 40
-            ):
-                continue
-            if not any(
-                box[0] < right + 0.4
-                and other_left - 0.4 < box[2]
-                and box[1] < top + 0.4
-                and other_bottom - 0.4 < box[3]
-                for other_left, other_bottom, right, top in occupied
-            ):
-                ink_box = (
-                    box[0] - margin,
-                    box[1] - margin,
-                    box[2] + margin,
-                    box[3] + margin,
-                )
-                if not any(stroke_hits_box(stroke, ink_box) for stroke in strokes):
-                    return left, bottom
+    if wire:
+        vertical += tuple(d for n in range(23, 54, 5) for d in (-n, n))
+    candidates = [(dx, dy) for dy in vertical for dx in offsets]
+    if wire:
+        # Stack continuations on the outgoing side of the pin, beside their
+        # actual lead. Empty space *inside* a port bank is not a wire label slot.
+        leads = [
+            (s.b if s.a == (x, y) else s.a)[1] - y
+            for s in page.strokes
+            if s.kind in {"wire", "link"}
+            and s.a[0] == s.b[0] == x
+            and (x, y) in (s.a, s.b)
+        ]
+        candidates.sort(
+            key=lambda pair: (
+                bool(leads)
+                and not any(0 < pair[1] / length < 1 for length in leads if length),
+                not (0 < pair[0] < 2 and abs(pair[1]) <= 18) if leads else False,
+                abs(pair[1]) + 2 * min(abs(pair[0]), abs(pair[0] + width)),
+            )
+        )
+    for dx, dy in candidates:
+        left, bottom = x + dx, y + dy
+        box = (left, bottom - 0.85, left + width, bottom + 2.5)
+        if not (
+            17 < box[0]
+            and box[2] < page.width - 10
+            and 40 < box[1]
+            and box[3] < page.height - 40
+        ):
+            continue
+        if not any(
+            box[0] < right + 0.4
+            and other_left - 0.4 < box[2]
+            and box[1] < top + 0.4
+            and other_bottom - 0.4 < box[3]
+            for other_left, other_bottom, right, top in occupied
+        ):
+            ink_box = (
+                box[0] - margin,
+                box[1] - margin,
+                box[2] + margin,
+                box[3] + margin,
+            )
+            if not any(stroke_hits_box(stroke, ink_box) for stroke in strokes):
+                return left, bottom
     raise ValueError(f"NO_REFERENCE_LABEL_SPACE {page.family} {text}")
 
 
@@ -509,12 +559,15 @@ def add_endpoint(
     elif channel:
         alias = channel.address or port.label
     suffix = f" {alias}"
-    at = x - 39 if begin else x + 3
-    endpoint_lines = wrap(tag + suffix, 3, 39)
+    # Reserve the left navigation letters and ticks even on densely packed
+    # A0/A1 rows. On the right, keep the last glyph inside the printed frame.
+    at = max(17, x - 39) if begin else x + 3
+    available = min(39, page.width - 9 - at)
+    endpoint_lines = wrap(tag + suffix, 3, available)
     if len(endpoint_lines) > 2:
         raise ValueError(f"ENDPOINT_TAG_REQUIRES_SHORTER_NAME {port_id}")
     for i, line in enumerate(reversed(endpoint_lines)):
-        page.labels.append(Label(at, y + 3 + i * 4.5, line, 3, 39))
+        page.labels.append(Label(at, y + 3 + i * 4.5, line, 3, available))
     sign = -1 if begin else 1
     if device.kind == "terminal":
         return

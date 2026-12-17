@@ -10,3 +10,19 @@ The initial comparison used synthetic equivalents of a 24 V supply branch with s
 | Panodraw alpha | The local example emits vector PDF, DXF and schedules from a single graph. A separate readback checks canonical wire endpoints and geometry. | Continue native Python renderer for the local alpha. |
 
 These experiments establish particular feature and loss-of-identity results. They do not rank all engines or evaluate their standards conformity. The strongest evidence for keeping local rendering is the mandatory DXF and physical-wire contract. An optional exporter should pass the same published regression scenarios before shipping.
+
+## Follow-up with an executable comparison
+
+The follow-up ran [KoperCAD at 63fb16a](https://github.com/Herepiggypiggypiggy/KoperCad/commit/63fb16a49d94813ab997ec68fe81470ce4156fd2) against five matched synthetic designs. The numbers below refer to the local comparison adapter and the Panodraw candidate before the later distribution changes.
+
+| Measurement | Panodraw | KoperCAD adapter |
+|---|---:|---:|
+| Physical wire numbers traced in PDF, DXF and CSV | 87/87 | 87/87 |
+| Visual checks on starter, conveyor, drive, heater and relay | 27/30 | 23/30 |
+| Cases preserving endpoints and numbers through a device rename | 5/5 | 5/5 |
+| Cases supporting undo after reopening | 5/5 | 0/5 |
+| Duplicate tag, missing pin and duplicate conductor rejected | 15/15 | 15/15 |
+
+The comparison required the export to retain both physical sides of each feedthrough. The external adapter's CSV merged these identities. Its mapped drive symbol also introduced a PE connection absent from the supplied graph. Its checker produced eight diagnostics on physical wire numbers sharing a net. Panodraw kept the separate physical identities.
+
+The local adapter supplied coordinates and routing to KoperCAD. Its automatic layout remains unmeasured. The identity requirement disqualified that adapter before aggregate scoring. No external engine code was imported. A future adapter can be tested with the same requirements.

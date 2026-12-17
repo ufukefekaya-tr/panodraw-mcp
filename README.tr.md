@@ -24,10 +24,12 @@ Panodraw, revizyonlu elektrik modelinden incelenebilir PDF, DXF ve bağlantı li
 
 ## Hızlı başlangıç
 
-Bu özel repoya okuma yetkisi, Python 3.12 ve [uv](https://docs.astral.sh/uv/getting-started/installation/) gerekir.
+Bir projeyi incelerken `project(operation="evidence", section="terminal_conflicts", project_id="…")` ile klemens etiketlerini denetleyin. [Güncel uç ve arşiv farklarını okuma](docs/migration.md#türkçe-kullanım)
+
+Python 3.12 ve [uv](https://docs.astral.sh/uv/getting-started/installation/) kurun.
 
 ~~~sh
-git clone --branch codex/ecad-preview https://github.com/ufukefekaya-tr/panodraw-mcp.git
+git clone https://github.com/ufukefekaya-tr/panodraw-mcp.git
 cd panodraw-mcp
 uv sync --locked --python 3.12
 uv run --locked panodraw --help
@@ -39,11 +41,35 @@ Otomasyon örneği iki mahfazalı sentetik bir proje oluşturur. Önizleme koşu
 ~~~text
 workspace/projects/automation-review/builds/review/
 ├── TECHNICAL/         PDF ve pafta başına DXF
-├── lists/             CSV ve JSON mühendislik listeleri
+├── lists/             Klemens planı, basılabilir listeler, CSV ve JSON
 ├── fonts/             Çizim paketinin yazı tipleri ve bildirimleri
 ├── model.json         Çıktıyı üreten model
 └── manifest.json      Revizyon, motor ve dosya özetleri
 ~~~
+
+### Klemensleri devre üzerinde takip edin
+
+[36 sayfalık örnek projeyi açın](docs/media/vacuum.pdf) · [Motor kumandası](docs/direct-start.md) · [Otomasyon](docs/automation.md) · [Cihazlar](docs/parts.md) · [Revizyon raporları](docs/report-changes.md)
+
+[![Üç fazlı motor, PE ve X1 klemenslerini gösteren vakum pompası güç devresi](docs/media/motor-power.png)](docs/media/vacuum.pdf)
+
+Bu sentetik örnek 14 devre paftası ve 50 klemens içerir. Dosya denetimleri geçti. Uç kapasitesi, güç verileri ve üretici kanıtları açık kaldı. Örneği paftaları ve bağlantı takibini incelemek için kullanın.
+
+İki panolu [vakum şekillendirme makinesini](examples/vacuum/brief.txt) yeni bir çalışma alanında üretin.
+
+~~~sh
+uv run --locked python examples/vacuum/run.py ./machine-workspace
+~~~
+
+Önce `machine-workspace/projects/tf-vac-01/builds/technical-01/project.pdf` dosyasını açın. 3. paftadaki **X1:1** işaretine tıklayın. PDF okuyucu, 15. sayfadaki klemens satırına gider. Satırdaki klemens etiketine veya pafta numarasına tıklayarak devreye dönün. İç ve dış hedefler, iki tel numarası ve kablo damarı aynı satırdadır. PDF içi bağlantıları destekleyen bir okuyucu kullanın.
+
+MCP ve CLI ile `drawing` üretim yanıtındaki `project_pdf` alanı birleşik dosyanın yolunu verir. Modelde klemens tanımlanmadıysa plan üretilmez. Kullanılmayan bir klemensin satırı bağlantı varmış gibi başka devreye yönlendirilmez.
+
+Basılı kablo listesinde damarlar ve bağlı uçlar görünür. Atanmamış damarlar, kaynağıyla yedek olarak belirtilenlerden ayrı gösterilir. Yerel genişleme modüllerinin sırasını tanımlayıp `reports` aracında `name=module_bus` ile okuyabilirsiniz. [Veri girişi ve doğrulama](docs/validation.md) belgesinde örnek bulunur.
+
+Ayrı dosyalarda `TECHNICAL/drawing.pdf` pafta 3 üzerinde FR1:T1 çıkışından 36 numaralı teli izleyin. X1:1 klemensinden sonra 37 numaralı tel W03 kablosunun 1. damarı üzerinden M1:U ucuna gider. Aynı yolu `lists/terminal-plan.pdf` ilk satırında iki yönde okuyabilirsiniz. Planın her sayfası ayrı DXF olarak da bulunur. `lists/schedules.pdf` I/O, ağ, malzeme, tel ve açık girdileri içerir. Teknik pafta sayısı listelerden ayrı hesaplanır.
+
+MCP ve CLI üzerinde `drawing` yanıtındaki `terminal_plan` klemens ve şerit sayılarını, açık iç ve dış uç sayılarını ve dosya yollarını verir. `reports` aracında `name=terminals` ile bağlantılara ulaşın. Klemens tanımı yoksa planın PDF alanı boş kalır. Motor eksik saha donanımı uydurmaz. Örnekte üretici verileri eksik olduğundan `ENGINEERING_EVIDENCE` açık kalır.
 
 <details>
 <summary>Sentetik saha girişinin gerçek paftasını açın</summary>
@@ -102,7 +128,7 @@ CLI ayrıca `--input`, `--stdin` ve `--json` ile MCP’deki JSON sözleşmesini 
 
 | Araç | İşlev |
 | --- | --- |
-| `project` | Proje oluşturma, durum, şema ve göç |
+| `project` | Proje oluşturma, durum, şema, göç ve [kaynak denetimi](docs/migration.md#local-evidence) |
 | `requirements` | Kararlar ve açık teknik girdiler |
 | `catalog` | Şablonlar, sembol kütüphaneleri ve geometri |
 | `design` | Revizyona bağlı mühendislik işlemleri |
@@ -118,8 +144,8 @@ CLI ayrıca `--input`, `--stdin` ve `--json` ile MCP’deki JSON sözleşmesini 
 
 ## Önizleme durumu
 
-- **Doğrulanan temel.** Windows ve WSL Linux’ta 145 otomatik test geçti. Her iki platformda temiz yerel kurulumdan 13 MCP aracı açıldı, çıktı üretildi ve proje yeni oturumda yeniden okundu. Son bağımsız 400 dpi katalog incelemesinde 25 sembol ailesinin 22’si tanındı.
-- **Görsel hedef.** Kompakt antet, düşey çok hatlı güç devreleri, gerçek tutma kollu kumanda şemaları ve farklı pano varyantlarında otomatik yerleşim geliştirme kapsamında. Mevcut sürüm desteklenen işlev ailelerini kompoze eder ve diğer devreleri genel bağlantı görünümünde üretir.
+- **0.1.0a13 doğrulaması.** Windows ortamında 391 test geçti. Beş örnekte 36 devre paftasının işlev adları, DXF antetleri ve PDF yer imleri bağımsız olarak karşılaştırıldı. Bir örnekte özellikle uzun başlıklar kullanıldı.
+- **Çizim kapsamı.** Desteklenen devreler düşey çok hatlı güç yolları, tutma kollu kumanda ve kompakt antetle çizilir. Diğer devreler genel bağlantı görünümünde üretilir. Yeni pano düzenlerinde tel güzergâhlarını, çapraz referansları ve baskı okunabilirliğini kontrol edin.
 - **Mühendislik kapsamı.** Çıktılar inceleme taslağıdır. Model kontrolü, dosya geri okuması, resmî IEC uygunluğu, donanım doğrulaması ve imalat yetkisi ayrı değerlendirilir.
 
 | Belge | İçerik |

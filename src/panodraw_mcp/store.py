@@ -13,7 +13,7 @@ from pathlib import Path
 from filelock import FileLock
 from pydantic import TypeAdapter
 
-from .integrity import require_integrity
+from .integrity import require_claim_continuity, require_integrity
 from .model import Digest, Key, Project
 from .project_codec import ProjectV2, decode_project
 
@@ -154,7 +154,13 @@ class Workspace:
             for name in ("migration", "imported")
         ):
             raise ValueError("IMMUTABLE_PROJECT_ORIGIN")
+        result._proposed_wires = project.proposed_wires
+        require_claim_continuity(project, result)
         require_integrity(result)
+        if getattr(result, "automation", None):
+            from .evidence import require_automation_evidence
+
+            require_automation_evidence(self, result)
         path = self.inside("projects", slug(project.id), "project.json")
         history = self.inside("projects", project.id, "history", expected + ".json")
         history.parent.mkdir(exist_ok=True)
@@ -189,6 +195,8 @@ class Workspace:
                 raise ValueError("REVISION_ORIGIN_MISMATCH")
             if old.id != project.id or old.revision != project.revision - 1:
                 raise ValueError("REVISION_SEQUENCE_MISMATCH")
+            # The validated immutable import above owns these proposal IDs.
+            old._proposed_wires = project.proposed_wires
             seen.add(predecessor)
             yield old, predecessor
             project = old

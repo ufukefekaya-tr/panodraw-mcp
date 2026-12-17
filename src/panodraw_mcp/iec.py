@@ -52,7 +52,11 @@ def _bonding(p: Project):
             adjacency[b].append((a, key))
 
     for w in p.wires:
-        if w.medium == "conductor" and potentials[nets[w.net].potential].role == "pe":
+        if (
+            w.id not in p.proposed_wires
+            and w.medium == "conductor"
+            and potentials[nets[w.net].potential].role == "pe"
+        ):
             edge(w.a, w.b, w.id)
     for terminal in p.terminals:
         edge(terminal.inner, terminal.outer, terminal.id)
@@ -72,7 +76,45 @@ def _bonding(p: Project):
         )
         and d.id not in declared.values()
     )
-    return dropped, undeclared, roots, load_pe
+    return dropped, undeclared, roots, load_pe, adjacency
+
+
+def open_pe_paths(p):
+    """Describe each untraced PE component without inventing a device bridge."""
+    dropped, _, roots, destinations, graph = _bonding(p)
+    remaining = set(dropped) if roots else set(destinations)
+    wires = defaultdict(set)
+    wire_numbers = {w.id: w.number for w in p.wires}
+    strips = index(p, "strips")
+    terminal_tags = {
+        t.id: f"{strips[t.strip].enclosure}/{strips[t.strip].tag}:{t.position}"
+        for t in p.terminals
+    }
+    terminals = defaultdict(set)
+    for wire in p.wires:
+        if wire.medium == "conductor":
+            wires[wire.a].add(wire.id)
+    for t in p.terminals:
+        terminals[t.inner].add(t.id)
+    rows = []
+    while remaining:
+        start = min(remaining)
+        component = {start, *reachable(graph, start)}
+        remaining -= component
+        edges = {key for pin in component for _, key in graph.get(pin, ())}
+        leads = sorted(edges & set().union(*(wires[pin] for pin in component)))
+        positions = sorted(edges & set().union(*(terminals[pin] for pin in component)))
+        rows.append(
+            dict(
+                ports=sorted(component),
+                wires=leads,
+                wire_numbers=[wire_numbers[key] for key in leads],
+                terminals=positions,
+                terminal_tags=[terminal_tags[key] for key in positions],
+                status="FAIL" if roots else "NOT_RUN",
+            )
+        )
+    return rows
 
 
 def assess(p: Project, readback: dict | None = None) -> dict:
@@ -84,6 +126,8 @@ def assess(p: Project, readback: dict | None = None) -> dict:
     )
     technical = readback["profiles"]["TECHNICAL"] if verified else {}
     identity_errors = technical.get("identity_errors")
+    audit = technical.get("plot_audit", {})
+    traced = audit.get("status") == "PASS"
 
     def add(code, ref, clauses, status, detail, failed=(), basis="model"):
         rules.append(
@@ -142,8 +186,8 @@ def assess(p: Project, readback: dict | None = None) -> dict:
         "REFERENCE_AND_HYPERLINK_TARGET",
         IEC_DOC,
         ("5.8", "5.9"),
-        "NOT_RUN",
-        "Independent reciprocal page-zone reconstruction is outstanding.",
+        ("PASS" if audit["references"] else "NOT_APPLICABLE") if traced else "NOT_RUN",
+        "PDF destination coordinates, visible sheet zones and reciprocal page pairs for the multi-line compiler.",
         basis="artifact",
     )
     add(
@@ -166,7 +210,7 @@ def assess(p: Project, readback: dict | None = None) -> dict:
         "Functional glyphs are not verified against the IEC 60617 symbol database. A normative review is required.",
         basis="manual",
     )
-    dropped, undeclared, origins, destinations = _bonding(p)
+    dropped, undeclared, origins, destinations, _ = _bonding(p)
     add(
         "PROTECTIVE_BONDING_MODEL_PATH",
         IEC_MACHINE,
@@ -175,6 +219,8 @@ def assess(p: Project, readback: dict | None = None) -> dict:
         f"PE model paths through conductors and feedthroughs. Explicit origins {len(origins)}, destinations {len(destinations)}. Missing origins or destinations are unassessed.",
         dropped,
     )
+    if dropped or (destinations and not origins):
+        rules[-1]["open_paths"] = open_pe_paths(p)
     if undeclared:
         add(
             "PROTECTIVE_BONDING_APPLICABILITY",
@@ -188,8 +234,9 @@ def assess(p: Project, readback: dict | None = None) -> dict:
         "PROTECTIVE_BONDING_DRAWN_PATH",
         IEC_MACHINE,
         ("8.2",),
-        "NOT_RUN",
-        "The model graph and package readback do not independently trace the plotted PE path.",
+        audit["protective_bonding"]["status"] if traced else "NOT_RUN",
+        "PE paths at plotted connection points, through feedthroughs, taps and visible continuations. No internal bond is inferred from two PE labels.",
+        audit["protective_bonding"]["missing"] if traced else (),
         basis="artifact",
     )
     add(

@@ -4,9 +4,13 @@ import json
 import math
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
+from .automation_request import Automation
+from .briefs import Brief
+from .mechanisms import Coupling
 from .model import Digest, Key, Project, Record, Text
+from .starter_request import StarterRecord
 from .symbols import SymbolSelections
 
 
@@ -48,7 +52,12 @@ class ProposedInterface(Record):
 
 class PortCapacity(Record):
     port: Key
-    source: Key
+    source: Key = Field(
+        description=(
+            "ID of an unclassified manufacturer source with a document reference and SHA-256. "
+            "Omit the capacity if this evidence is unavailable."
+        )
+    )
     maximum: int = Field(ge=1)
 
 
@@ -68,9 +77,19 @@ class SourceQuestion(Record):
     reason: Text
 
 
+class ModuleBus(Record):
+    """Ordered local expansion modules. These are not physical cable edges."""
+
+    id: Key
+    interface: Text
+    devices: list[Key] = Field(min_length=2)
+    source: Key
+
+
 class EngineeringDeclarations(Record):
     proposals: list[ProposedInterface] = Field(default_factory=list)
     capacities: list[PortCapacity] = Field(default_factory=list)
+    module_buses: list[ModuleBus] = Field(default_factory=list)
     source_classes: dict[Key, Literal["derived", "reference", "user_decision"]] = Field(
         default_factory=dict
     )
@@ -91,6 +110,58 @@ class ProjectV2(Project):
         default_factory=EngineeringDeclarations
     )
     symbols: SymbolSelections | None = None
+    coupling: Coupling | None = None
+    briefs: list[Brief] = Field(default_factory=list)
+    automation: list[Automation] = Field(
+        default_factory=list, exclude_if=lambda records: not records
+    )
+    direct_starts: list[StarterRecord] = Field(
+        default_factory=list, exclude_if=lambda records: not records
+    )
+
+    @model_validator(mode="after")
+    def check_coupling(self):
+        from .model import unique
+
+        unique((b.intent.id.casefold() for b in self.briefs), "intent")
+        unique((s.request.id.casefold() for s in self.direct_starts), "starter group")
+        if self.direct_starts:
+            held = {c.coil for c in self.coupling.holding} if self.coupling else set()
+            coils = [k for s in self.direct_starts for k in s.coils]
+            unique(coils, "starter coil")
+            if not set(coils) <= held or any(
+                len(s.coils) != len(s.request.branches) for s in self.direct_starts
+            ):
+                raise ValueError("DIRECT_START_HOLDING_REQUIRED")
+            for rec in self.direct_starts:
+                rec.current(self)  # Validate references even for an outdated decision.
+        buses = self.imported.module_buses + self.declarations.module_buses
+        unique((bus.id.casefold() for bus in buses), "module bus")
+        devices = {v.id: v for v in self.devices}
+        sources = {v.id for v in self.sources}
+        for bus in buses:
+            unique(bus.devices, "module bus device")
+            if bus.source not in sources:
+                raise ValueError(f"MODULE_BUS_SOURCE_REQUIRED {bus.id}")
+            if not set(bus.devices) <= devices.keys():
+                raise ValueError(f"UNKNOWN_MODULE_BUS_DEVICE {bus.id}")
+            if len({devices[k].enclosure for k in bus.devices}) != 1:
+                raise ValueError(f"MODULE_BUS_CROSSES_ENCLOSURES {bus.id}")
+            if any(
+                devices[k].kind in {"terminal", "boundary"}
+                or devices[k].service_state != "active"
+                for k in bus.devices
+            ):
+                raise ValueError(f"INVALID_MODULE_BUS_DEVICE {bus.id}")
+        for brief in self.briefs:
+            brief.validate_for(self)
+        if self.coupling is not None:
+            self.coupling.validate_for(self)
+        if self.automation:
+            from .automation_group import audit
+
+            audit(self)
+        return self
 
     def reconciliation(self):
         return {
@@ -107,6 +178,7 @@ class ProjectV2(Project):
                 for q in self.imported.requirements + self.declarations.requirements
             ],
             "pin_claims": len(self.imported.pins),
+            "proposed_wires": sorted(self.proposed_wires),
             "open_ports": [p.source_port for p in self.imported.pins if p.open],
             "source_net_intents": len(self.imported.net_intents),
             "qualification": "NOT_ASSESSED",

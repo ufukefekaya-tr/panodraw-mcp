@@ -179,9 +179,12 @@ def relay(c, r, channel, x, previous):
     c.port(load_out, (ret, 71))
     lead(c, outer, load_in, b, 93)
     lead(c, rout, load_out, ret, 93)
-    if r.load_kind == "solenoid":
+    if r.load_kind == "solenoid_valve":
+        symbol = "solenoid-valve"
+        role = text(c, "Valf bobini", "Solenoid valve")
+    elif r.load_kind == "solenoid":
         symbol = "solenoid"
-        role = text(c, "Valf bobini", "Solenoid")
+        role = text(c, "Selenoid", "Solenoid")
     else:
         symbol = "indicator"
         role = text(c, "İkaz lambası", "Indicator")

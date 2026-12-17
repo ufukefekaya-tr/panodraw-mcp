@@ -47,6 +47,11 @@ consumed challenges and runs, isolate workers from this state and reject rollbac
 4. Both invocations must return a passing `retest` with the new opened evidence
    for every outstanding ID. One reviewer cannot remove a finding. A further RED
    preserves the entire list.
+5. After the third and fourth rejected rounds, the next submission requires
+   `candidate.architecture`. Bind `previous_manifest_sha256` to the last rejected
+   package and list all open IDs in `finding_ids`. Describe the `root_cause`,
+   `design_change` and `verification`. The fifth rejected round stops automated
+   resubmission with `OWNER_DECISION_REQUIRED`.
 
 ## Integrating a trusted launcher
 
@@ -76,13 +81,22 @@ reviewers and MCP process. Tests use ephemeral keys and mock viewer data only.
    The launcher vouches for actual execution and independence. Display names
    alone cannot establish this.
 2. Require actual PDF and DXF inspection on each TECHNICAL sheet. Render every
-   PDF page to a static opaque RGB or grayscale PNG at the declared 100–400 DPI.
-   Store it under `projects/<id>/review-evidence/<nonce>/<role>/sheet-0001.png`
-   with the corresponding four-digit page number. Include each page's PDF, DXF
-   and PNG SHA-256 in `opened`. The local verifier checks package readback, hashes,
-   PNG decoding, dimensions, nonblank pixels and distinct decoded pages per role.
-   It relies on the launcher to attest that the PNG came from that PDF page,
-   the files were actually viewed and the review covers the full sheet.
+   page of `TECHNICAL/drawing.pdf` at the declared 100–400 DPI using the installed
+   review runtime. Store the grayscale PNG under
+   `projects/<id>/review-evidence/<nonce>/<role>/sheet-0001.png` with the
+   corresponding four-digit page number. For example, with a one-based page number
+   and the input and output paths supplied by the launcher, use
+
+   ```python
+   from panodraw_mcp.attestation import render_review_page
+
+   render_review_page(pdf_path.read_bytes(), page_number, dpi).save(png_path)
+   ```
+
+   Include each page's PDF, DXF and PNG SHA-256 in `opened`. The verifier also
+   renders the same page locally and compares decoded pixels. Resizing or marking
+   up this evidence invalidates it. Keep annotations separately. The launcher
+   still attests that reviewers actually inspected the full sheet.
 3. Complete each entry in `challenge.required_checks[role]` with `result` and
    `detail`. Source reconciliation, schedules, symbol identity, functional coverage,
    routing, printed legibility and page composition must pass. The remaining topics

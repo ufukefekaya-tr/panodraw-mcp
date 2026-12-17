@@ -1,2 +1,4 @@
 * text=auto eol=lf
 docs/media/*.dxf binary
+docs/media/*.pdf binary
+docs/media/*.png binary
