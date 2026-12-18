@@ -6,7 +6,7 @@ Panodraw turns a versioned electrical model into reviewable schematics, CAD file
 
 [**Türkçe**](README.tr.md) · [Quick start](#quick-start) · [Connect MCP](#connect-an-mcp-client) · [Preview status](#preview-status) · [Brief for the launch team](docs/project-brief.md)
 
-[![Panodraw technical symbol catalogue. Twelve native symbols from the engineering preview.](docs/media/symbol-catalog.png)](docs/media/symbol-catalog.pdf)
+[![Panodraw MCP motor circuit rendered from the sample DXF](docs/media/showcase/cover-tr.png)](docs/media/showcase/README.md)
 
 > **Engineering preview** · Python 3.12 · Windows and Linux · MCP stdio and CLI · Apache-2.0
 
@@ -51,7 +51,13 @@ workspace/projects/automation-review/builds/review/
 
 [Open the 36-page sample project](docs/media/vacuum.pdf) · [Motor control](docs/direct-start.md) · [Automation](docs/automation.md) · [Parts](docs/parts.md) · [Revision reports](docs/report-changes.md)
 
-[![Vacuum pump power circuit with a three-phase motor, PE and terminal strip X1](docs/media/motor-power.png)](docs/media/vacuum.pdf)
+[Turkish visual kit](docs/media/showcase/README.md) · [Mobile PDF](docs/media/showcase/Panodraw-MCP-Telefon.pdf) · [Full sheet](docs/media/motor-power.png) · [Symbol catalog](docs/media/symbol-catalog.pdf)
+
+| 03 · Power circuit | 15 · Terminal plan |
+| --- | --- |
+| [![Wire 36 from FR1 to X1:1](docs/media/showcase/Yarim-03-tel-36.png)](docs/media/showcase/sheet-0003.dxf) | [![Both sides of terminal X1:1](docs/media/showcase/Yarim-04-klemens-X1.png)](docs/media/showcase/terminal-plan-0001.dxf) |
+
+Select either preview to open its original DXF. Colors highlight the path in these illustrations only.
 
 This synthetic project has 14 circuit sheets and 50 terminals. Its file checks pass. Port capacity, power data and manufacturer evidence remain open. Use the sample to explore navigation and drawing output.
 
@@ -68,6 +74,8 @@ The MCP and CLI `drawing` build response includes the full path in `project_pdf`
 The printed cable schedule shows each core and its endpoints. Unassigned cores stay distinct from documented spares. For local expansion modules you can declare the module order and read it back with `reports` and `name=module_bus`. See [validation and data entry](docs/validation.md).
 
 Separate files are also available. On sheet 3 of `TECHNICAL/drawing.pdf`, follow wire 36 from FR1:T1 to X1:1. Wire 37 continues through core 1 of W03 to M1:U. The first row of `lists/terminal-plan.pdf` traces both sides of the same terminal. Each terminal sheet also has a DXF. See `lists/schedules.pdf` for I/O, network connections, materials, wires and open inputs. Schedule pages are counted separately from schematics.
+
+[![First four terminal rows in the original PDF](docs/media/showcase/terminal-plan.png)](docs/media/vacuum.pdf)
 
 In MCP or the CLI, check `terminal_plan` in the `drawing` response for strip and terminal counts, open sides and paths. Use `reports` with `name=terminals` to read the connections. If no terminals are defined, the PDF path is null. Missing hardware is never inferred. This synthetic example lacks manufacturer evidence, so `ENGINEERING_EVIDENCE` remains open.
 

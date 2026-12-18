@@ -6,7 +6,7 @@ Panodraw, revizyonlu elektrik modelinden incelenebilir PDF, DXF ve bağlantı li
 
 [**English**](README.md) · [Hızlı başlangıç](#hızlı-başlangıç) · [MCP bağlantısı](#mcp-bağlantısı) · [Önizleme durumu](#önizleme-durumu) · [Tanıtım için proje özeti](docs/project-brief.md)
 
-[![Panodraw mühendislik önizlemesinden 12 teknik sembol.](docs/media/symbol-catalog.png)](docs/media/symbol-catalog.pdf)
+[![Panodraw MCP ile çizilmiş vakum pompası devresi](docs/media/showcase/cover-tr.png)](docs/media/showcase/README.md)
 
 > **Mühendislik önizlemesi** · Python 3.12 · Windows ve Linux · MCP stdio ve CLI · Apache-2.0
 
@@ -51,7 +51,13 @@ workspace/projects/automation-review/builds/review/
 
 [36 sayfalık örnek projeyi açın](docs/media/vacuum.pdf) · [Motor kumandası](docs/direct-start.md) · [Otomasyon](docs/automation.md) · [Cihazlar](docs/parts.md) · [Revizyon raporları](docs/report-changes.md)
 
-[![Üç fazlı motor, PE ve X1 klemenslerini gösteren vakum pompası güç devresi](docs/media/motor-power.png)](docs/media/vacuum.pdf)
+[Türkçe görsel seti](docs/media/showcase/README.md) · [Telefon sunumu](docs/media/showcase/Panodraw-MCP-Telefon.pdf) · [Tam pafta](docs/media/motor-power.png) · [Sembol kataloğu](docs/media/symbol-catalog.pdf)
+
+| 03 · Güç devresi | 15 · Klemens planı |
+| --- | --- |
+| [![FR1 ile X1:1 arasındaki 36 numaralı tel](docs/media/showcase/Yarim-03-tel-36.png)](docs/media/showcase/sheet-0003.dxf) | [![X1:1 klemensinin iç ve dış hedefleri](docs/media/showcase/Yarim-04-klemens-X1.png)](docs/media/showcase/terminal-plan-0001.dxf) |
+
+Görsellere tıklayarak özgün DXF dosyalarını açın. Renkler yalnızca tanıtım için eklendi.
 
 Bu sentetik örnek 14 devre paftası ve 50 klemens içerir. Dosya denetimleri geçti. Uç kapasitesi, güç verileri ve üretici kanıtları açık kaldı. Örneği paftaları ve bağlantı takibini incelemek için kullanın.
 
@@ -68,6 +74,8 @@ MCP ve CLI ile `drawing` üretim yanıtındaki `project_pdf` alanı birleşik do
 Basılı kablo listesinde damarlar ve bağlı uçlar görünür. Atanmamış damarlar, kaynağıyla yedek olarak belirtilenlerden ayrı gösterilir. Yerel genişleme modüllerinin sırasını tanımlayıp `reports` aracında `name=module_bus` ile okuyabilirsiniz. [Veri girişi ve doğrulama](docs/validation.md) belgesinde örnek bulunur.
 
 Ayrı dosyalarda `TECHNICAL/drawing.pdf` pafta 3 üzerinde FR1:T1 çıkışından 36 numaralı teli izleyin. X1:1 klemensinden sonra 37 numaralı tel W03 kablosunun 1. damarı üzerinden M1:U ucuna gider. Aynı yolu `lists/terminal-plan.pdf` ilk satırında iki yönde okuyabilirsiniz. Planın her sayfası ayrı DXF olarak da bulunur. `lists/schedules.pdf` I/O, ağ, malzeme, tel ve açık girdileri içerir. Teknik pafta sayısı listelerden ayrı hesaplanır.
+
+[![Klemens planının ilk dört satırı](docs/media/showcase/terminal-plan.png)](docs/media/vacuum.pdf)
 
 MCP ve CLI üzerinde `drawing` yanıtındaki `terminal_plan` klemens ve şerit sayılarını, açık iç ve dış uç sayılarını ve dosya yollarını verir. `reports` aracında `name=terminals` ile bağlantılara ulaşın. Klemens tanımı yoksa planın PDF alanı boş kalır. Motor eksik saha donanımı uydurmaz. Örnekte üretici verileri eksik olduğundan `ENGINEERING_EVIDENCE` açık kalır.
 

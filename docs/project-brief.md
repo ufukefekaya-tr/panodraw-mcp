@@ -2,6 +2,10 @@
 
 [English README](../README.md) · [Türkçe README](../README.tr.md)
 
+[Türkçe tanıtım görselleri](media/showcase/README.md) · [Dikey sunum](media/showcase/Panodraw-MCP-Telefon.pdf) · [36 sayfalık örnek proje](media/vacuum.pdf)
+
+Dikey 1080 × 1920 videoda konuşmacıya bir yarı, devreye bir yarı ayırın. 1080 × 960 görselleri kırpmadan kullanın. 36 numaralı teli gösterip X1:1 klemens planına geçin. Görsellerdeki renkler tanıtıma özeldir. Özgün PDF ekranında geçişi kaydetmek için 3. paftadan 15. sayfaya ve geri gidin.
+
 ## English
 
 **Panodraw MCP is a local ECAD engineering preview for machine and automation panels.** It creates reviewable electrical drawings and wiring schedules from a versioned, source-bound model. An MCP client can author and revise that model. The CLI can run the same operations using JSON.
