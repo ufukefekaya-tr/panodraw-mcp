@@ -6,7 +6,9 @@ Panodraw, revizyonlu elektrik modelinden incelenebilir PDF, DXF ve bağlantı li
 
 [**English**](README.md) · [Hızlı başlangıç](#hızlı-başlangıç) · [MCP bağlantısı](#mcp-bağlantısı) · [Önizleme durumu](#önizleme-durumu) · [Tanıtım için proje özeti](docs/project-brief.md)
 
-[![Panodraw MCP ile çizilmiş vakum pompası devresi](docs/media/showcase/cover-tr.png)](docs/media/showcase/README.md)
+<p align="center">
+  <a href="docs/media/showcase/README.md"><img src="docs/media/showcase/01-motor.png" width="480" alt="Panodraw MCP · Vakum pompası güç devresi"></a>
+</p>
 
 > **Mühendislik önizlemesi** · Python 3.12 · Windows ve Linux · MCP stdio ve CLI · Apache-2.0
 
@@ -51,13 +53,11 @@ workspace/projects/automation-review/builds/review/
 
 [36 sayfalık örnek projeyi açın](docs/media/vacuum.pdf) · [Motor kumandası](docs/direct-start.md) · [Otomasyon](docs/automation.md) · [Cihazlar](docs/parts.md) · [Revizyon raporları](docs/report-changes.md)
 
-[Türkçe görsel seti](docs/media/showcase/README.md) · [Telefon sunumu](docs/media/showcase/Panodraw-MCP-Telefon.pdf) · [Tam pafta](docs/media/motor-power.png) · [Sembol kataloğu](docs/media/symbol-catalog.pdf)
+| Kontaktör | Bobin | Valf | Klemens |
+| --- | --- | --- | --- |
+| [![KM1 ana kontakları](docs/media/showcase/02-kontaktor.png)](docs/media/showcase/sheet-0003.dxf) | [![KM1 bobini](docs/media/showcase/03-bobin.png)](docs/media/showcase/sheet-0009.dxf) | [![Valf kumandası](docs/media/showcase/04-valf.png)](docs/media/showcase/sheet-0010.dxf) | [![Klemens planı](docs/media/showcase/05-klemens.png)](docs/media/showcase/terminal-plan-0001.dxf) |
 
-| 03 · Güç devresi | 15 · Klemens planı |
-| --- | --- |
-| [![FR1 ile X1:1 arasındaki 36 numaralı tel](docs/media/showcase/Yarim-03-tel-36.png)](docs/media/showcase/sheet-0003.dxf) | [![X1:1 klemensinin iç ve dış hedefleri](docs/media/showcase/Yarim-04-klemens-X1.png)](docs/media/showcase/terminal-plan-0001.dxf) |
-
-Görsellere tıklayarak özgün DXF dosyalarını açın. Renkler yalnızca tanıtım için eklendi.
+[Görsel seti](docs/media/showcase/README.md) · [Tam pafta](docs/media/motor-power.png) · [Sembol kataloğu](docs/media/symbol-catalog.pdf)
 
 Bu sentetik örnek 14 devre paftası ve 50 klemens içerir. Dosya denetimleri geçti. Uç kapasitesi, güç verileri ve üretici kanıtları açık kaldı. Örneği paftaları ve bağlantı takibini incelemek için kullanın.
 
@@ -74,8 +74,6 @@ MCP ve CLI ile `drawing` üretim yanıtındaki `project_pdf` alanı birleşik do
 Basılı kablo listesinde damarlar ve bağlı uçlar görünür. Atanmamış damarlar, kaynağıyla yedek olarak belirtilenlerden ayrı gösterilir. Yerel genişleme modüllerinin sırasını tanımlayıp `reports` aracında `name=module_bus` ile okuyabilirsiniz. [Veri girişi ve doğrulama](docs/validation.md) belgesinde örnek bulunur.
 
 Ayrı dosyalarda `TECHNICAL/drawing.pdf` pafta 3 üzerinde FR1:T1 çıkışından 36 numaralı teli izleyin. X1:1 klemensinden sonra 37 numaralı tel W03 kablosunun 1. damarı üzerinden M1:U ucuna gider. Aynı yolu `lists/terminal-plan.pdf` ilk satırında iki yönde okuyabilirsiniz. Planın her sayfası ayrı DXF olarak da bulunur. `lists/schedules.pdf` I/O, ağ, malzeme, tel ve açık girdileri içerir. Teknik pafta sayısı listelerden ayrı hesaplanır.
-
-[![Klemens planının ilk dört satırı](docs/media/showcase/terminal-plan.png)](docs/media/vacuum.pdf)
 
 MCP ve CLI üzerinde `drawing` yanıtındaki `terminal_plan` klemens ve şerit sayılarını, açık iç ve dış uç sayılarını ve dosya yollarını verir. `reports` aracında `name=terminals` ile bağlantılara ulaşın. Klemens tanımı yoksa planın PDF alanı boş kalır. Motor eksik saha donanımı uydurmaz. Örnekte üretici verileri eksik olduğundan `ENGINEERING_EVIDENCE` açık kalır.
 
