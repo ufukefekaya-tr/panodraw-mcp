@@ -6,6 +6,8 @@ Panodraw turns a versioned electrical model into reviewable schematics, CAD file
 
 [**Türkçe**](README.tr.md) · [Quick start](#quick-start) · [Connect MCP](#connect-an-mcp-client) · [Preview status](#preview-status) · [Brief for the launch team](docs/project-brief.md)
 
+> **Türkçe başlangıç rehberi** · [Windows’a kurun](docs/kurulum.tr.md) · [Kurulum mesajı ve 12 hazır prompt](docs/promptlar.tr.md) · [Cep rehberi (PDF)](docs/media/panodraw-baslangic-tr.pdf)
+
 <p align="center">
   <a href="docs/media/showcase/README.md"><img src="docs/media/showcase/01-motor.png" width="480" alt="Panodraw MCP · Vakum pompası güç devresi"></a>
 </p>
@@ -25,8 +27,6 @@ Panodraw turns a versioned electrical model into reviewable schematics, CAD file
 The initial focus is machine and automation panels. Included examples cover motor feeders, field inputs, VFD and servo branches, Ethernet, EtherCAT, RS-485 and motor feedback.
 
 ## Quick start
-
-To investigate a terminal warning, use `project(operation="evidence", section="terminal_conflicts", project_id="…")`. [Compare current and archived labels](docs/validation.md#terminal-legends-and-archived-labels).
 
 Install Python 3.12 and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
@@ -76,6 +76,8 @@ The printed cable schedule shows each core and its endpoints. Unassigned cores s
 Separate files are also available. On sheet 3 of `TECHNICAL/drawing.pdf`, follow wire 36 from FR1:T1 to X1:1. Wire 37 continues through core 1 of W03 to M1:U. The first row of `lists/terminal-plan.pdf` traces both sides of the same terminal. Each terminal sheet also has a DXF. See `lists/schedules.pdf` for I/O, network connections, materials, wires and open inputs. Schedule pages are counted separately from schematics.
 
 In MCP or the CLI, check `terminal_plan` in the `drawing` response for strip and terminal counts, open sides and paths. Use `reports` with `name=terminals` to read the connections. If no terminals are defined, the PDF path is null. Missing hardware is never inferred. This synthetic example lacks manufacturer evidence, so `ENGINEERING_EVIDENCE` remains open.
+
+To investigate a terminal warning, use `project(operation="evidence", section="terminal_conflicts", project_id="…")`. [Compare current and archived labels](docs/validation.md#terminal-legends-and-archived-labels).
 
 <details>
 <summary>See a full field-input sheet</summary>

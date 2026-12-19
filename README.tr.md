@@ -6,6 +6,10 @@ Panodraw, revizyonlu elektrik modelinden incelenebilir PDF, DXF ve bağlantı li
 
 [**English**](README.md) · [Hızlı başlangıç](#hızlı-başlangıç) · [MCP bağlantısı](#mcp-bağlantısı) · [Önizleme durumu](#önizleme-durumu) · [Tanıtım için proje özeti](docs/project-brief.md)
 
+> **İlk kez mi kullanıyorsunuz?** Örnek çizimde bir teli klemens üzerinden motora kadar izleyin. Sonra aynı bağlantıyı Codex’e sorun.
+>
+> [Adım adım Windows kurulumu](docs/kurulum.tr.md) · [Kurulum mesajı ve 12 hazır prompt](docs/promptlar.tr.md) · [Cep rehberi (PDF)](docs/media/panodraw-baslangic-tr.pdf)
+
 <p align="center">
   <a href="docs/media/showcase/README.md"><img src="docs/media/showcase/01-motor.png" width="480" alt="Panodraw MCP · Vakum pompası güç devresi"></a>
 </p>
@@ -25,8 +29,6 @@ Panodraw, revizyonlu elektrik modelinden incelenebilir PDF, DXF ve bağlantı li
 İlk uzmanlık alanı makine ve otomasyon panoları. Motor beslemesi, saha girişleri, frekans sürücüsü, servo, Ethernet, EtherCAT, RS-485 ve motor geri besleme örnekleri repoda bulunur.
 
 ## Hızlı başlangıç
-
-Bir projeyi incelerken `project(operation="evidence", section="terminal_conflicts", project_id="…")` ile klemens etiketlerini denetleyin. [Güncel uç ve arşiv farklarını okuma](docs/migration.md#türkçe-kullanım)
 
 Python 3.12 ve [uv](https://docs.astral.sh/uv/getting-started/installation/) kurun.
 
@@ -76,6 +78,8 @@ Basılı kablo listesinde damarlar ve bağlı uçlar görünür. Atanmamış dam
 Ayrı dosyalarda `TECHNICAL/drawing.pdf` pafta 3 üzerinde FR1:T1 çıkışından 36 numaralı teli izleyin. X1:1 klemensinden sonra 37 numaralı tel W03 kablosunun 1. damarı üzerinden M1:U ucuna gider. Aynı yolu `lists/terminal-plan.pdf` ilk satırında iki yönde okuyabilirsiniz. Planın her sayfası ayrı DXF olarak da bulunur. `lists/schedules.pdf` I/O, ağ, malzeme, tel ve açık girdileri içerir. Teknik pafta sayısı listelerden ayrı hesaplanır.
 
 MCP ve CLI üzerinde `drawing` yanıtındaki `terminal_plan` klemens ve şerit sayılarını, açık iç ve dış uç sayılarını ve dosya yollarını verir. `reports` aracında `name=terminals` ile bağlantılara ulaşın. Klemens tanımı yoksa planın PDF alanı boş kalır. Motor eksik saha donanımı uydurmaz. Örnekte üretici verileri eksik olduğundan `ENGINEERING_EVIDENCE` açık kalır.
+
+Bir projeyi incelerken `project(operation="evidence", section="terminal_conflicts", project_id="…")` ile klemens etiketlerini denetleyin. [Güncel uç ve arşiv farklarını okuma](docs/migration.md#türkçe-kullanım)
 
 <details>
 <summary>Sentetik saha girişinin gerçek paftasını açın</summary>
